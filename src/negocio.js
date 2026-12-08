@@ -19,7 +19,8 @@ module.exports = {
   // Info que vale para todos los productos de una categoría (el detalle de cada uno va en el catálogo).
   infoProductos: [
     'Smartwatches D20, HW22 y Ultra Watch 8: funcionan con iPhone y Android, se usan con la app FitPro, vienen con malla incluida en la caja y son resistentes al sudor y a salpicaduras, pero NO son sumergibles (no sirven para nadar ni bañarse).',
-    'Smartwatches Smartilike Big 2,19" y Mixor Momentos: funcionan con iPhone y Android (lo que hace cada uno está en su detalle del catálogo). La app, si trae malla extra, la duración de la batería y la resistencia al agua NO están confirmadas: no las inventes; decí que lo confirmás con el equipo.',
+    'Smartwatch Smartilike Big 2,19": viene en caja con malla de silicona y cargador magnético con cable USB.',
+    'Smartwatches Smartilike Big 2,19" y Mixor Momentos: funcionan con iPhone y Android (lo que hace cada uno está en su detalle del catálogo). La app, la duración de la batería y la resistencia al agua NO están confirmadas (y qué trae la caja del Mixor tampoco): no las inventes; decí que lo confirmás con el equipo.',
     'Mallas e hidrogel para smartwatch: sirven para la mayoría de los relojes con pantalla de 2". Si el cliente tiene otra marca o modelo, preguntale la medida de la pantalla.',
     'Duración de batería: no tenemos un dato confirmado; no inventes horas ni días. Si preguntan, decí que depende del uso (brillo, notificaciones, llamadas) y que con todo activado conviene cargarlo a diario.',
   ],

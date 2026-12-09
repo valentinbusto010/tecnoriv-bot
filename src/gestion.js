@@ -3,6 +3,7 @@
 const express = require('express');
 const axios = require('axios');
 const { supabase } = require('./datos');
+const negocio = require('./negocio');
 const { promoVigente, precioPromo, precioEfectivo, invalidarAjustes, reglasEfectivo } = require('./promo');
 // (instagram.js se carga recién al generar contenido)
 
@@ -526,7 +527,30 @@ function router(chequearClave, explicarError = (e) => e.message) {
   return r;
 }
 
+// Combos (negocio.combos): si en la misma venta están todos sus productos con la misma cantidad,
+// reparte el precio del combo entre esos pedidos en proporción a su precio de lista. items: [{ id, producto_id, cantidad, lista, monto }]
+async function aplicarCombos(items) {
+  const aplicados = [];
+  for (const c of negocio.combos || []) {
+    const partes = c.ids.map((id) => items.find((x) => x.producto_id === id && !x.enCombo));
+    if (partes.some((p) => !p)) continue;
+    const n = partes[0].cantidad;
+    if (partes.some((p) => p.cantidad !== n)) continue;
+    const lista = partes.reduce((a, p) => a + p.lista, 0) || 1;
+    let resto = c.precio * n;
+    for (const [i, p] of partes.entries()) {
+      const m = i === partes.length - 1 ? resto : Math.round((c.precio * n * p.lista) / lista);
+      resto -= m;
+      p.monto = m; p.enCombo = true;
+      if (supabase && p.id) await supabase.from('pedidos').update({ monto: m }).eq('id', p.id);
+    }
+    aplicados.push(c);
+  }
+  return aplicados;
+}
+
 module.exports = {
+  aplicarCombos,
   registrarContacto, registrarVenta, parsearVenta, origenDe, guardarOrigen, ORIGENES, comandoDueno, esDueno, router, fmt, margenReal,
   limpiar, crearPedido, ajustarStock, guardarAjuste, cargarGasto, hoyAR, CATEGORIAS_GASTO, ESTADOS, AJUSTES_DEFECTO,
 };

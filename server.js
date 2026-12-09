@@ -205,6 +205,7 @@ app.post('/webhook', async (req, res) => {
       const lineas = [];
       let total = 0;
       let ids = [];
+      const items = [];
       for (const venta of ventas) {
         console.log(`VENTA CERRADA con ${from}: ${venta}`);
         const { pedido, duplicado, venta: v } = await gestion.registrarVenta(from, venta, nombrePerfil);
@@ -212,9 +213,17 @@ app.post('/webhook', async (req, res) => {
         if (pedido) ids.push('#' + pedido.id);
         if (v) {
           total += v.monto;
+          if (pedido && v.producto) items.push({ id: pedido.id, producto_id: v.producto.id, cantidad: v.cantidad, lista: Number(v.producto.precio) * v.cantidad, monto: v.monto });
           lineas.push(`${v.cantidad > 1 ? v.cantidad + 'x ' : ''}${v.productoTexto} · ${v.regalo ? '🎁 regalo promo' : gestion.fmt(v.monto)}${v.producto ? '' : ' ⚠️ no está en el catálogo, revisalo'}`);
           if (!lineas.datos) lineas.datos = `${v.nombre || ''}${v.entrega ? ' · ' + v.entrega : ''}${v.pago ? ' · ' + v.pago : ''}`;
         } else lineas.push(venta);
+      }
+      // Combos: ajusta los montos de los pedidos y el total del aviso.
+      const antes = items.reduce((a, x) => a + x.monto, 0);
+      const combos = await gestion.aplicarCombos(items).catch((e) => { console.error('Combos:', e.message); return []; });
+      if (combos.length) {
+        total = total - antes + items.reduce((a, x) => a + x.monto, 0);
+        lineas.push(...combos.map((c) => `🎁 ${c.nombre}: precio combo ${gestion.fmt(c.precio)}`));
       }
       if (lineas.length) {
         const extra = lineas.length > 1 ? `\nTotal: ${gestion.fmt(total)}` : '';

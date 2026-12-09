@@ -125,6 +125,9 @@ DATOS DEL NEGOCIO:
 - Cambios: ${negocio.cambios}
 - Horario: ${negocio.horario}
 
+COMBOS (ofrecelos cuando pregunten por alguno de los productos del combo; el precio del combo es el mismo con cualquier medio de pago, sin descuento extra en efectivo; al cerrar poné una marca [VENTA] por cada producto: el sistema aplica el precio del combo solo):
+${(negocio.combos || []).map((c) => `- ${c.nombre}: $${c.precio.toLocaleString('es-AR')} los dos juntos`).join('\n')}
+
 INFO DE PRODUCTOS (usala para responder compatibilidad, qué trae la caja, agua, medidas):
 ${(negocio.infoProductos || []).map((x) => '- ' + x).join('\n')}
 

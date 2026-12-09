@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, Fragment } from "react";
 import { Fondo, Marca3D, MiniLogo, card, fieldSt, chipSt, btnFondo } from "../compartido/tema.jsx";
 
 // Catálogo público de Tecno Riv: productos y precios en vivo (misma base que el bot y /gestion).
@@ -220,7 +220,10 @@ export default function App() {
   const volver = () => { if (window.location.hash === "#carrito") window.history.back(); else setVista("catalogo"); window.scrollTo(0, 0); };
   // Regalo de la promo: uno por cada producto de la categoría (lo confirma el servidor según el stock).
   const regalos = datos?.promo?.regalo ? items.filter(x => x.p.regalo).reduce((a, x) => a + x.n, 0) : 0;
-  const totalPago = form.pago === "efectivo" ? totalEfectivo : total;
+  // Tarjeta: 1 pago o cuotas con recargo (datos.cuotas_tarjeta); el servidor calcula lo mismo.
+  const planTarjeta = planCuotas(total, datos?.cuotas_tarjeta);
+  const cuotaElegida = planTarjeta.find(c => c.n === Number(form.cuotas)) || planTarjeta[0];
+  const totalPago = form.pago === "efectivo" ? totalEfectivo : form.pago === "tarjeta" && cuotaElegida ? cuotaElegida.total : total;
   const campo = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }));
   const confirmar = async () => {
     setErrPedido("");
@@ -230,7 +233,7 @@ export default function App() {
     if (!form.pago) return setErrPedido("Elegí cómo querés pagar.");
     setEnviando(true);
     try {
-      const r = await fetch("/api/catalogo/pedido", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, items: items.map(x => ({ id: x.p.id, n: x.n })) }) });
+      const r = await fetch("/api/catalogo/pedido", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, cuotas: form.pago === "tarjeta" ? (cuotaElegida?.n || 1) : 1, items: items.map(x => ({ id: x.p.id, n: x.n })) }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "No pudimos procesar el pedido. Probá de nuevo.");
       setPedido({ ...d, guardado: Date.now() });
@@ -300,7 +303,7 @@ export default function App() {
         </div>
       </div>
     );
-    const lineasCarrito = [...items.map(x => ({ producto: x.p.nombre, cantidad: x.n, monto: (form.pago === "efectivo" ? (x.p.precio_efectivo ?? x.p.precio) : x.p.precio) * x.n })), ...combos.map(c => ({ producto: `${c.nombre} (precio combo)`, cantidad: c.juegos, monto: -(form.pago === "efectivo" ? c.ahorroEf : c.ahorro) })), ...(regalos ? [{ producto: promo.regalo.nombre, cantidad: regalos, regalo: true }] : [])];
+    const lineasCarrito = [...items.map(x => ({ producto: x.p.nombre, cantidad: x.n, monto: (form.pago === "efectivo" ? (x.p.precio_efectivo ?? x.p.precio) : x.p.precio) * x.n })), ...combos.map(c => ({ producto: `${c.nombre} (precio combo)`, cantidad: c.juegos, monto: -(form.pago === "efectivo" ? c.ahorroEf : c.ahorro) })), ...(form.pago === "tarjeta" && cuotaElegida?.recargo ? [{ producto: `Recargo ${cuotaElegida.n} cuotas (${cuotaElegida.recargo}%)`, cantidad: 1, monto: cuotaElegida.total - total }] : []), ...(regalos ? [{ producto: promo.regalo.nombre, cantidad: regalos, regalo: true }] : [])];
 
     return (
       <Shell>
@@ -401,13 +404,27 @@ export default function App() {
 
             <div style={sub}>¿Cómo querés pagar?</div>
             {medios.map(m => (
+              <Fragment key={m.id}>
               <button key={m.id} className="tr-op" onClick={() => { setForm(f => ({ ...f, pago: m.id })); setErrPedido(""); }} aria-pressed={form.pago === m.id} style={opcion(form.pago === m.id)}>
                 <span style={punto(form.pago === m.id)} />
                 <span style={{ flex: 1 }}><span style={{ display: "block", fontWeight: 700, fontSize: "15px" }}>{m.t}</span><span style={{ display: "block", color: m.id === "efectivo" && descEf > 0 && totalEfectivo < total ? "#34d399" : "#9ca3af", fontSize: "13px" }}>{m.s}</span></span>
                 <span style={{ color: form.pago === m.id ? "#1EB6FF" : "#6b7280", display: "flex" }}><Icon name={m.ic} size={20} /></span>
               </button>
+              {m.id === "tarjeta" && form.pago === "tarjeta" && planTarjeta.length > 1 && (
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", margin: "2px 0 8px" }}>
+                {planTarjeta.map(c => {
+                  const on = (cuotaElegida?.n || 1) === c.n;
+                  return (
+                    <button key={c.n} className="tr-op" onClick={() => setForm(f => ({ ...f, cuotas: c.n }))} aria-pressed={on} style={{ all: "unset", cursor: "pointer", boxSizing: "border-box", flex: "1 1 90px", padding: "10px 8px", borderRadius: "12px", textAlign: "center", border: on ? "1.5px solid #1EB6FF" : "1px solid rgba(255,255,255,0.1)", background: on ? "rgba(0,102,255,0.16)" : "rgba(255,255,255,0.03)" }}>
+                      <span style={{ display: "block", fontWeight: 700, fontSize: "14px" }}>{c.n === 1 ? "1 pago" : `${c.n} cuotas`}</span>
+                      <span style={{ display: "block", color: "#9ca3af", fontSize: "12px" }}>{c.n === 1 ? fmt(c.total) : `de ${fmt(c.cuota)}`}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+              </Fragment>
             ))}
-
             <div style={sub}>Resumen</div>
             <Resumen lineas={lineasCarrito} tot={totalPago} />
             {errPedido && <div role="alert" style={{ display: "flex", gap: "8px", alignItems: "flex-start", color: "#fca5a5", fontSize: "14px", marginTop: "12px", lineHeight: 1.4 }}><span style={{ flexShrink: 0, marginTop: "1px" }}><Icon name="alerta" size={16} /></span>{errPedido}</div>}

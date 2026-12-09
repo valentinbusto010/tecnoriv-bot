@@ -121,7 +121,11 @@ async function armarLineas(items, pago) {
 // Fecha con el huso de Argentina, como la pide Mercado Pago.
 const isoAR = (ms) => new Date(ms - 3 * 3600e3).toISOString().replace('Z', '-03:00');
 
-async function crearLinkDePago({ codigo, lineas, nombre, base, venceEn = MINUTOS_PAGO }) {
+// Cuotas elegidas en el catálogo: se guardan en el resumen del pedido ("· tarjeta en 3 cuotas").
+const cuotasDe = (filas) => Number((String(filas?.[0]?.resumen || '').match(/tarjeta en (\d+) cuotas/) || [])[1]) || 1;
+const recargoDe = (n) => Number((negocio.cuotasTarjeta || []).find((c) => c.n === n)?.recargo) || 0;
+
+async function crearLinkDePago({ codigo, lineas, nombre, base, venceEn = MINUTOS_PAGO, cuotas = 1 }) {
   const body = {
     items: lineas.filter((l) => l.monto > 0).map((l) => ({
       id: String(l.producto_id), title: String(l.producto).slice(0, 250), quantity: l.cantidad,
@@ -138,7 +142,8 @@ async function crearLinkDePago({ codigo, lineas, nombre, base, venceEn = MINUTOS
     notification_url: `${base}/api/mp/webhook`,
     statement_descriptor: 'TECNO RIV',
     binary_mode: true, // el pago se aprueba o se rechaza en el momento (sin "pendiente")
-    payment_methods: { excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }] }, // solo tarjetas y dinero en cuenta
+    // Solo tarjetas y dinero en cuenta; en Mercado Pago se ofrece exactamente la cantidad de cuotas elegida en el catálogo.
+    payment_methods: { excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }], installments: cuotas, default_installments: cuotas },
     expires: true,
     expiration_date_to: isoAR(Date.now() + venceEn * 60e3),
   };
@@ -262,7 +267,17 @@ function router(avisarDueno = async () => {}) {
       const nota = String(b.nota || '').replace(/\s+/g, ' ').trim().slice(0, 200);
       const entrega = (retiro ? 'Retiro a coordinar' : `Envío a ${direccion}`) + (nota ? ` (${nota})` : '');
 
-      const { lineas, total } = await armarLineas(b.items, b.pago);
+      const armado = await armarLineas(b.items, b.pago);
+      const { lineas } = armado;
+      let { total } = armado;
+      // Tarjeta en cuotas: recargo de negocio.cuotasTarjeta sobre cada producto (1 pago, sin recargo).
+      const opciones = (negocio.cuotasTarjeta || []).map((c) => c.n);
+      const cuotas = b.pago === 'tarjeta' && opciones.includes(Number(b.cuotas)) ? Number(b.cuotas) : 1;
+      if (cuotas > 1) {
+        const r = recargoDe(cuotas);
+        for (const l of lineas) l.monto = Math.round(l.monto * (1 + r / 100));
+        total = lineas.reduce((a, l) => a + l.monto, 0);
+      }
 
       // Doble toque en "Confirmar": si hizo la misma compra hace menos de 2 minutos, devolvemos esa.
       const { data: recientes } = await supabase.from('pedidos').select('*').eq('telefono', telefono).eq('origen', 'catalogo').neq('estado', 'cancelado').gte('created_at', new Date(Date.now() - 24 * 3600e3).toISOString()).order('id', { ascending: false });
@@ -284,7 +299,7 @@ function router(avisarDueno = async () => {}) {
           const cambios = { ...(c?.nombre ? {} : { nombre }), ...(c?.origen ? {} : { origen: 'Catálogo web' }) };
           if (Object.keys(cambios).length) await supabase.from('clientes').update(cambios).eq('id', clienteId);
         }
-        const resumen = `Pedido web ${codigo}: ${lineas.map((l) => `${l.cantidad}x ${l.producto}`).join(', ')}`;
+        const resumen = `Pedido web ${codigo}: ${lineas.map((l) => `${l.cantidad}x ${l.producto}`).join(', ')}${cuotas > 1 ? ` · tarjeta en ${cuotas} cuotas` : ''}`;
         filas = [];
         for (const l of lineas) {
           const { data, error: e } = await supabase.from('pedidos').insert({
@@ -299,7 +314,7 @@ function router(avisarDueno = async () => {}) {
           filas.push(data);
         }
         if (pagoEstado !== 'esperando') {
-          const aviso = { link: 'Pago: TARJETA → mandale el link de pago por WhatsApp.', a_confirmar: 'Pago: TRANSFERENCIA → esperá el comprobante y marcalo como pagado en /gestion.', contraentrega: 'Pago: EFECTIVO al recibir.' }[pagoEstado];
+          const aviso = { link: `Pago: TARJETA${cuotas > 1 ? ` en ${cuotas} cuotas (+${recargoDe(cuotas)}%)` : ''} → mandale el link de pago por WhatsApp.`, a_confirmar: 'Pago: TRANSFERENCIA → esperá el comprobante y marcalo como pagado en /gestion.', contraentrega: 'Pago: EFECTIVO al recibir.' }[pagoEstado];
           await avisarDueno(`🛒 NUEVO PEDIDO WEB ${codigo}\nCliente: ${nombre} +${telefono}\n${textoLineas(filas)}\nTotal: ${fmt(total)}\n${aviso}\nEntrega: ${entrega}\nYa está en /gestion como pendiente.`);
         }
       }
@@ -307,7 +322,7 @@ function router(avisarDueno = async () => {}) {
       const salida = publico(filas);
       if (salida.pago_estado === 'esperando') {
         try {
-          salida.init_point = await crearLinkDePago({ codigo, lineas: filas, nombre, base: urlBase(req) });
+          salida.init_point = await crearLinkDePago({ codigo, lineas: filas, nombre, base: urlBase(req), cuotas: cuotasDe(filas) });
         } catch (e) {
           console.error('Mercado Pago:', e.response?.data || e.message);
           // No se pudo abrir Mercado Pago: el pedido queda para pagar con link por WhatsApp.
@@ -343,7 +358,7 @@ function router(avisarDueno = async () => {}) {
       const filas = await leerCompra(codigo);
       const restan = filas.length ? MINUTOS_RESERVA - 5 - (Date.now() - new Date(filas[0].created_at).getTime()) / 60e3 : 0;
       if (!filas.length || filas[0].pago_estado !== 'esperando' || filas[0].estado !== 'pendiente' || restan < 3 || !mpActivo()) throw error('Ese pedido ya venció. Armalo de nuevo desde el carrito.', 410);
-      res.json({ init_point: await crearLinkDePago({ codigo, lineas: filas, nombre: filas[0].cliente, base: urlBase(req), venceEn: Math.min(MINUTOS_PAGO, restan) }) });
+      res.json({ init_point: await crearLinkDePago({ codigo, lineas: filas, nombre: filas[0].cliente, base: urlBase(req), venceEn: Math.min(MINUTOS_PAGO, restan), cuotas: cuotasDe(filas) }) });
     } catch (e) { fallar(res, e); }
   });
 

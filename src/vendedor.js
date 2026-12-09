@@ -119,6 +119,7 @@ DATOS DEL NEGOCIO:
 - Medios de pago: ${negocio.mediosDePago}${dEfectivo ? `
 - DESCUENTO EN EFECTIVO: pagando en efectivo hay ${dEfectivo}% OFF${(negocio.efectivoEspecial || []).map((r) => `, y en ${r.nombre.toLowerCase()} ${r.descuento}% OFF`).join('')}. Cada producto ya trae su precio en efectivo calculado: usá ese. En el catálogo cada precio trae entre paréntesis el precio en efectivo. Cuando cotices, mencioná los dos (ej: "$12.000, o $10.800 pagando en efectivo"). Si el cliente elige efectivo, el total y la marca [VENTA] van con el precio en efectivo.` : ''}
 - Envíos: ${negocio.envios}
+- CUOTAS CON TARJETA: ${(negocio.cuotasTarjeta || []).map((c) => c.n === 1 ? '1 pago sin interés' : `${c.n} cuotas con ${c.recargo}% de recargo`).join(', ')}. Si preguntan, calculá el total con el recargo y el valor de cada cuota (redondeado al peso), sobre el precio de lista (no sobre el de efectivo).
 - Entregas: ${negocio.entregas}
 - Retiro: ${negocio.retiro}
 - Garantía: ${negocio.garantia}

@@ -163,8 +163,18 @@ export default function App() {
     .filter(p => cat === "Todo" || p.categoria === cat)
     .filter(p => !buscar || (p.nombre + " " + p.descripcion + " " + p.categoria).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(buscar.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")));
   const items = Object.entries(carrito).map(([id, n]) => ({ p: productos.find(x => String(x.id) === id), n })).filter(x => x.p);
-  const total = items.reduce((a, x) => a + x.p.precio * x.n, 0);
-  const totalEfectivo = items.reduce((a, x) => a + (x.p.precio_efectivo ?? x.p.precio) * x.n, 0);
+  // Combos: por cada juego completo en el carrito, esos productos cuestan el precio del combo (con cualquier medio de pago).
+  const combos = (datos?.combos || []).map(c => {
+    const partes = c.ids.map(id => items.find(x => x.p.id === id));
+    if (partes.some(x => !x)) return null;
+    const juegos = Math.min(...partes.map(x => x.n));
+    const lista = partes.reduce((a, x) => a + x.p.precio, 0);
+    const listaEf = partes.reduce((a, x) => a + (x.p.precio_efectivo ?? x.p.precio), 0);
+    return { ...c, juegos, ahorro: (lista - c.precio) * juegos, ahorroEf: (listaEf - c.precio) * juegos };
+  }).filter(c => c && c.juegos > 0);
+  const total = items.reduce((a, x) => a + x.p.precio * x.n, 0) - combos.reduce((a, c) => a + c.ahorro, 0);
+  const totalEfectivo = items.reduce((a, x) => a + (x.p.precio_efectivo ?? x.p.precio) * x.n, 0) - combos.reduce((a, c) => a + c.ahorroEf, 0);
+  const sumarCombo = (c) => setCarrito(o => { const n = { ...o }; for (const id of c.ids) { const k = String(id); n[k] = Math.max(n[k] || 0, 1); } return n; });
   // % en efectivo del carrito: si todos los productos tienen el mismo, se muestra; si se mezclan (ej. fundas 15% y relojes 10%), solo el total.
   const pctsCarrito = [...new Set(items.map(x => x.p.desc_efectivo ?? (datos?.negocio?.descuento_efectivo || 0)).filter(Boolean))];
   const descEf = pctsCarrito.length ? Math.max(...pctsCarrito) : 0;
@@ -177,6 +187,7 @@ export default function App() {
     "¡Hola Tecno Riv! 👋 Quiero hacer este pedido del catálogo:",
     "",
     ...items.map(x => `• ${x.n > 1 ? x.n + "x " : ""}${x.p.nombre} — ${fmt(x.p.precio * x.n)}`),
+    ...combos.map(c => `• ${c.juegos > 1 ? c.juegos + "x " : ""}${c.nombre}: precio combo ${fmt(c.precio * c.juegos)}`),
     "",
     `Total: ${fmt(total)}${descEf && totalEfectivo < total ? ` (en efectivo: ${fmt(totalEfectivo)}, ${descEfTxt})` : ""}`,
     "¿Me confirman disponibilidad y cómo seguimos?",
@@ -268,7 +279,7 @@ export default function App() {
         </div>
       </div>
     );
-    const lineasCarrito = [...items.map(x => ({ producto: x.p.nombre, cantidad: x.n, monto: (form.pago === "efectivo" ? (x.p.precio_efectivo ?? x.p.precio) : x.p.precio) * x.n })), ...(regalos ? [{ producto: promo.regalo.nombre, cantidad: regalos, regalo: true }] : [])];
+    const lineasCarrito = [...items.map(x => ({ producto: x.p.nombre, cantidad: x.n, monto: (form.pago === "efectivo" ? (x.p.precio_efectivo ?? x.p.precio) : x.p.precio) * x.n })), ...combos.map(c => ({ producto: `${c.nombre} (precio combo)`, cantidad: c.juegos, monto: -(form.pago === "efectivo" ? c.ahorroEf : c.ahorro) })), ...(regalos ? [{ producto: promo.regalo.nombre, cantidad: regalos, regalo: true }] : [])];
 
     return (
       <Shell>
@@ -313,6 +324,11 @@ export default function App() {
                     </div>
                   </div>
                   <div style={{ fontWeight: 800, fontSize: "16px", whiteSpace: "nowrap" }}>{fmt(x.precio * n)}</div>
+                </div>
+              ))}
+              {combos.map(c => (
+                <div key={c.nombre} style={{ display: "flex", justifyContent: "space-between", gap: "12px", padding: "12px 0", fontSize: "14px", color: "#34d399" }}>
+                  <span>🔥 {c.juegos > 1 ? `${c.juegos}x ` : ""}{c.nombre}: precio combo {fmt(c.precio * c.juegos)}</span><span style={{ fontWeight: 800, whiteSpace: "nowrap" }}>−{fmt(c.ahorro)}</span>
                 </div>
               ))}
               {regalos > 0 && (
@@ -458,6 +474,21 @@ export default function App() {
         </div>
 
         {/* Beneficios */}
+        {(datos?.combos || []).map(c => {
+          const ps = c.ids.map(id => productos.find(p => p.id === id)).filter(Boolean);
+          const separado = ps.reduce((a, p) => a + p.precio, 0);
+          const yaEsta = c.ids.every(id => carrito[String(id)]);
+          return (
+            <div key={c.nombre} style={{ ...card, padding: "14px 16px", marginBottom: "14px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", borderColor: "rgba(52,211,153,0.35)", background: "rgba(16,185,129,0.08)" }}>
+              <div style={{ flex: 1, minWidth: "200px" }}>
+                <div style={{ color: "#34d399", fontSize: "12px", fontWeight: 800, letterSpacing: "0.04em" }}>🔥 COMBO</div>
+                <div style={{ fontWeight: 700, fontSize: "15px", marginTop: "2px" }}>{c.nombre.replace(/^combo\s+/i, "").replace(/^./, x => x.toUpperCase())}</div>
+                <div style={{ marginTop: "4px" }}><span style={{ fontSize: "20px", fontWeight: 800 }}>{fmt(c.precio)}</span>{separado > c.precio && <span style={{ color: "#6b7280", textDecoration: "line-through", marginLeft: "8px", fontSize: "13px" }}>{fmt(separado)}</span>}</div>
+              </div>
+              <button onClick={() => sumarCombo(c)} disabled={yaEsta} style={{ all: "unset", cursor: yaEsta ? "default" : "pointer", background: yaEsta ? "rgba(255,255,255,0.08)" : "#10b981", color: "#fff", fontWeight: 700, fontSize: "14px", padding: "10px 16px", borderRadius: "12px" }}>{yaEsta ? "✓ En el carrito" : "Agregar combo"}</button>
+            </div>
+          );
+        })}
         <div className="tr-beneficios">
           {[["camion", "Envío gratis", "Dentro de Río Cuarto"], ["escudo", negocio.garantia, "En todos los productos"], ["tarjeta", negocio.descuento_efectivo ? (negocio.descuento_efectivo_max > negocio.descuento_efectivo ? `Hasta ${negocio.descuento_efectivo_max}% OFF en efectivo` : `${negocio.descuento_efectivo}% OFF en efectivo`) : "Todos los medios de pago", negocio.descuento_efectivo ? "También transferencia, MP y tarjetas" : "Efectivo, transferencia, MP y tarjetas"]].map(([ic, t, s]) => (
             <div key={t} style={{ ...card, padding: "12px 14px", display: "flex", gap: "12px", alignItems: "center", flexShrink: 0 }}>

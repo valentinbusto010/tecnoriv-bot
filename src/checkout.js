@@ -89,6 +89,23 @@ async function armarLineas(items, pago) {
     lineas.push({ producto_id: p.id, producto: p.nombre, cantidad: n, monto: unidad * n, regalo: false });
     if (promo?.regaloId && p.id !== promo.regaloId && (p.categoria || '') === promo.regaloCategoria) paraRegalo += n;
   }
+  // Combos (negocio.combos): por cada juego completo en el carrito, esos productos pasan a costar el precio del combo
+  // (con cualquier medio de pago), repartido según el precio de lista de cada uno.
+  for (const c of negocio.combos || []) {
+    const partes = c.ids.map((id) => lineas.find((l) => l.producto_id === id));
+    if (partes.some((l) => !l)) continue;
+    const juegos = Math.min(...partes.map((l) => l.cantidad));
+    const listas = partes.map((l) => Number((productos || []).find((x) => x.id === l.producto_id)?.precio) || 0);
+    const suma = listas.reduce((a, b) => a + b, 0) || 1;
+    let resto = c.precio;
+    partes.forEach((l, i) => {
+      const parte = i === partes.length - 1 ? resto : Math.round((c.precio * listas[i]) / suma);
+      resto -= parte;
+      const unidad = l.monto / l.cantidad;
+      l.monto = Math.round(parte * juegos + unidad * (l.cantidad - juegos));
+      l.combo = c.nombre;
+    });
+  }
   // Regalo de la promo: uno por cada producto de la categoría, mientras haya stock.
   if (paraRegalo && promo?.regaloId) {
     const r = (productos || []).find((x) => x.id === promo.regaloId);

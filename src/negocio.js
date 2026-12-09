@@ -18,7 +18,7 @@ module.exports = {
   cambios: 'Hacemos cambios solo por falla, dentro de los 30 días de garantía. El producto no tiene que estar rayado ni golpeado. No hay cambios por gusto o arrepentimiento',
   // Info que vale para todos los productos de una categoría (el detalle de cada uno va en el catálogo).
   // Combos: si en la misma venta van todos los productos (misma cantidad), el total queda en este precio, con cualquier medio de pago.
-  combos: [{ nombre: 'Combo cargador iPhone (cabezal 20W pata recta + cable USB-C a Lightning certificado)', ids: [45, 46], precio: 15999 }],
+  combos: [{ nombre: 'Combo cabezal Apple 20W + cable USB-C a Lightning certificado', ids: [45, 46], precio: 15999 }],
   infoProductos: [
     'Smartwatches D20, HW22 y Ultra Watch 8: funcionan con iPhone y Android, se usan con la app FitPro, vienen con malla incluida en la caja y son resistentes al sudor y a salpicaduras, pero NO son sumergibles (no sirven para nadar ni bañarse).',
     'Smartwatch Smartilike Big 2,19": viene en caja con malla de silicona y cargador magnético con cable USB.',

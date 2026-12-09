@@ -392,10 +392,35 @@ const AyudaPrecio = ({ precio, costo, ajustes, onUsar }) => {
 
 // ─── GALERÍA DE FOTOS DE UN PRODUCTO ──────────────────────────────────────────
 // Achica en el celu antes de subir (rápido con datos móviles): 1600 px, JPG.
-async function achicarImagen(file, lado = 1600) {
+// Fotos HEIC del iPhone: Chrome en Windows/Android no las puede abrir, así que se convierten a JPG en el navegador
+// con heic2any (se descarga solo la primera vez que hace falta).
+const esHeic = (f) => /heic|heif/i.test(f.type || "") || /\.(heic|heif)$/i.test(f.name || "");
+let heic2anyCarga = null;
+function cargarHeic2any() {
+  if (window.heic2any) return Promise.resolve(window.heic2any);
+  heic2anyCarga = heic2anyCarga || new Promise((ok, ko) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js";
+    s.onload = () => (window.heic2any ? ok(window.heic2any) : ko(new Error("No se pudo cargar el conversor de fotos HEIC")));
+    s.onerror = () => { heic2anyCarga = null; ko(new Error("No se pudo cargar el conversor de fotos HEIC. Revisá la conexión.")); };
+    document.head.appendChild(s);
+  });
+  return heic2anyCarga;
+}
+async function aJpgSiHeic(file) {
+  if (!esHeic(file)) return file;
+  try {
+    const conv = await cargarHeic2any();
+    const r = await conv({ blob: file, toType: "image/jpeg", quality: 0.9 });
+    return Array.isArray(r) ? r[0] : r;
+  } catch (e) { throw new Error(`No se pudo convertir ${file.name} (foto HEIC del iPhone): ${e.message || e}`); }
+}
+
+async function achicarImagen(original, lado = 1600) {
+  const file = await aJpgSiHeic(original);
   const url = URL.createObjectURL(file);
   try {
-    const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error(`No se pudo leer ${file.name}`)); i.src = url; });
+    const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error(`No se pudo leer ${original.name}. Probá con una foto JPG o PNG.`)); i.src = url; });
     const k = Math.min(1, lado / Math.max(img.width, img.height));
     const c = document.createElement("canvas");
     c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
@@ -428,7 +453,7 @@ function Galeria({ producto, fotos, onClose, onCambio }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: "10px" }}>
         <label style={{ aspectRatio: "1", borderRadius: "12px", border: "1.5px dashed rgba(96,165,250,0.5)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "6px", color: "#60a5fa", fontSize: "13px", fontWeight: 600, cursor: subiendo ? "default" : "pointer", textAlign: "center", padding: "8px" }}>
           <Icon name="plus" size={22} />{subiendo || "Agregar fotos"}
-          <input type="file" accept="image/*" multiple onChange={subir} disabled={Boolean(subiendo)} style={{ display: "none" }} />
+          <input type="file" accept="image/*,.heic,.heif" multiple onChange={subir} disabled={Boolean(subiendo)} style={{ display: "none" }} />
         </label>
         {ordenadas.map(f => {
           const principal = f.url === producto.imagen_url;

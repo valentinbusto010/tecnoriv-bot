@@ -317,6 +317,11 @@ app.get('/wa', (req, res) => {
   res.redirect(302, `https://wa.me/${num}?text=${encodeURIComponent(texto)}`);
 });
 app.get('/catalogo', (req, res) => res.sendFile(path.join(__dirname, 'public', 'catalogo.html')));
+// Service worker del catálogo (para instalarlo como app en el celu)
+app.get('/catalogo-sw.js', (req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, 'public', 'catalogo-sw.js'));
+});
 app.get('/catalogo.js', (req, res) => res.sendFile(path.join(__dirname, 'public', 'catalogo.js')));
 app.get('/api/catalogo', catalogo.api);
 // Carrito del catálogo: pedidos con tarjeta (Mercado Pago), transferencia o efectivo. Ver src/checkout.js

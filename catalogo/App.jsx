@@ -49,7 +49,7 @@ const Etiqueta = ({ color, children }) => (
 
 const Foto = ({ p, alto }) => (
   <div style={{ position: "relative", aspectRatio: "1", background: "rgba(255,255,255,0.03)", borderRadius: "12px", overflow: "hidden", ...(alto ? { height: alto, aspectRatio: "auto" } : {}) }}>
-    {p.imagen ? <img src={p.imagen} alt={p.nombre} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", filter: p.estado === "agotado" ? "grayscale(.8) brightness(.6)" : "none" }} />
+    {p.imagen ? <img src={(alto ? p.imagen_media : p.imagen_chica) || p.imagen} alt={p.nombre} loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", filter: p.estado === "agotado" ? "grayscale(.8) brightness(.6)" : "none" }} />
       : <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#334155" }}><Icon name="caja" size={42} /></div>}
     <div style={{ position: "absolute", top: 8, left: 8, display: "flex", gap: "4px", flexWrap: "wrap" }}>
       {pct(p) > 0 && <Etiqueta color="#E5262B">{pct(p)}% OFF</Etiqueta>}
@@ -94,19 +94,6 @@ export default function App() {
   const vuelta = useMemo(() => { try { const q = new URLSearchParams(window.location.search); const c = (q.get("c") || "").toUpperCase(); return /^W-[A-Z2-9]{6}$/.test(c) ? { codigo: c, pago: q.get("pago") } : null; } catch { return null; } }, []);
   // Secciones: catálogo | carrito | datos (entrega y pago) | listo (confirmación)
   const [vista, setVista] = useState(vuelta ? "listo" : "catalogo");
-  // Instalar como app: Android/Chrome da el aviso nativo; en iPhone se explica cómo agregarlo a inicio.
-  const [instalar, setInstalar] = useState(null);
-  const [verInstalar, setVerInstalar] = useState(() => { try { return localStorage.getItem("instalarTR") !== "no"; } catch { return true; } });
-  const yaInstalada = typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone);
-  const esIphone = typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent);
-  useEffect(() => {
-    const h = (e) => { e.preventDefault(); setInstalar(e); };
-    window.addEventListener("beforeinstallprompt", h);
-    const listo = () => setInstalar(null);
-    window.addEventListener("appinstalled", listo);
-    return () => { window.removeEventListener("beforeinstallprompt", h); window.removeEventListener("appinstalled", listo); };
-  }, []);
-  const cerrarInstalar = () => { setVerInstalar(false); try { localStorage.setItem("instalarTR", "no"); } catch {} };
   const [form, setForm] = useState(() => ({ nombre: "", telefono: "", entrega: "envio", direccion: "", nota: "", pago: "", ...leer("datosTR", {}) }));
   const [pedido, setPedido] = useState(() => (vuelta ? null : leer("pedidoTR", null)));
   const [verificando, setVerificando] = useState(Boolean(vuelta));
@@ -122,9 +109,12 @@ export default function App() {
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Error");
       setDatos(d); setError("");
+      try { localStorage.setItem("catalogoDatosTR", JSON.stringify(d)); } catch {}
     } catch (e) { setError(e.message || "No se pudo cargar"); }
   }, []);
   useEffect(() => {
+    // Abre al instante con el último catálogo guardado mientras llegan los precios nuevos (el servidor puede tardar en despertar).
+    try { const g = JSON.parse(localStorage.getItem("catalogoDatosTR") || "null"); if (g?.productos) setDatos(d => d || g); } catch {}
     cargar();
     const t = setInterval(() => { if (!document.hidden) cargar(); }, 60000);
     const t2 = setInterval(() => setTic(x => x + 1), 30000);
@@ -487,17 +477,6 @@ export default function App() {
         </div>
 
         {/* Beneficios */}
-        {!yaInstalada && verInstalar && (instalar || esIphone) && (
-          <div style={{ ...card, padding: "12px 14px", marginBottom: "14px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
-            <span style={{ fontSize: "22px" }}>📲</span>
-            <div style={{ flex: 1, minWidth: "180px", fontSize: "14px", lineHeight: 1.4 }}>
-              <b>Tené el catálogo como app</b>
-              <div style={{ color: "#9ca3af", fontSize: "13px" }}>{instalar ? "Abrilo desde tu pantalla de inicio, con precios siempre actualizados." : "En Safari tocá Compartir ⬆️ y después \"Agregar a inicio\"."}</div>
-            </div>
-            {instalar && <button onClick={async () => { instalar.prompt(); await instalar.userChoice.catch(() => null); setInstalar(null); }} style={{ all: "unset", cursor: "pointer", background: "#0066FF", color: "#fff", fontWeight: 700, fontSize: "14px", padding: "9px 14px", borderRadius: "12px" }}>Instalar</button>}
-            <button onClick={cerrarInstalar} aria-label="Cerrar" style={{ all: "unset", cursor: "pointer", color: "#6b7280", fontSize: "20px", padding: "0 4px" }}>×</button>
-          </div>
-        )}
         {(datos?.combos || []).map(c => {
           const ps = c.ids.map(id => productos.find(p => p.id === id)).filter(Boolean);
           const separado = ps.reduce((a, p) => a + p.precio, 0);

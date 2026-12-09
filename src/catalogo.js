@@ -16,6 +16,9 @@ function waInternacional(numero) {
 
 let cache = { t: 0, datos: null };
 
+// Versión corta de la url de la foto: cambia la dirección de la miniatura cuando cambia la foto (así se puede cachear para siempre).
+const versionDe = (url) => { let h = 0; for (const c of String(url)) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
+
 async function armarCatalogo() {
   if (cache.datos && Date.now() - cache.t < 30 * 1000) return cache.datos;
   const [{ data, error }, promo] = await Promise.all([
@@ -40,6 +43,9 @@ async function armarCatalogo() {
         cuotas: Number(p.cuotas_sin_interes) || 0,
         descripcion: p.descripcion || '',
         imagen: p.imagen_url || null,
+        // Miniaturas livianas (las fotos originales pesan ~200 KB cada una): tarjeta 480 px, detalle 1000 px.
+        imagen_chica: p.imagen_url ? `/catalogo/img/${p.id}.jpg?w=480&v=${versionDe(p.imagen_url)}` : null,
+        imagen_media: p.imagen_url ? `/catalogo/img/${p.id}.jpg?w=1000&v=${versionDe(p.imagen_url)}` : null,
         estado: stock <= 0 ? 'agotado' : stock <= (Number(p.alerta) || 1) ? 'ultimas' : 'disponible',
         regalo: Boolean(promo?.regaloId && (p.categoria || '') === promo.regaloCategoria && stock > 0),
       };
@@ -124,4 +130,32 @@ async function feedMeta(req, res) {
 // "TR-42" -> 42 (lo que manda WhatsApp cuando el cliente pide desde el catálogo)
 const idDesdeMeta = (rid) => Number(String(rid || '').replace(/^TR-/i, '')) || null;
 
-module.exports = { api, waInternacional, feedMeta, idDesdeMeta };
+// GET /catalogo/img/:id.jpg?w=480 → foto del producto achicada (JPG liviano), cacheada en memoria y en el navegador.
+const miniaturas = new Map();
+async function miniatura(req, res) {
+  try {
+    const id = Number(req.params.id);
+    const w = Math.min(1200, Math.max(160, Number(req.query.w) || 480));
+    const datos = await armarCatalogo();
+    const p = (datos.productos || []).find((x) => x.id === id);
+    if (!p?.imagen) return res.sendStatus(404);
+    const clave = `${p.imagen}|${w}`;
+    let buf = miniaturas.get(clave);
+    if (!buf) {
+      const axios = require('axios');
+      const sharp = require('sharp');
+      const { data } = await axios.get(p.imagen, { responseType: 'arraybuffer', timeout: 20000 });
+      buf = await sharp(Buffer.from(data)).rotate().resize(w, w, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 72, mozjpeg: true }).toBuffer();
+      if (miniaturas.size > 300) miniaturas.delete(miniaturas.keys().next().value);
+      miniaturas.set(clave, buf);
+    }
+    res.set('Content-Type', 'image/jpeg');
+    res.set('Cache-Control', 'public, max-age=2592000, immutable');
+    res.send(buf);
+  } catch (e) {
+    console.error('Miniatura:', e.message);
+    res.sendStatus(502);
+  }
+}
+
+module.exports = { api, waInternacional, feedMeta, idDesdeMeta, miniatura };

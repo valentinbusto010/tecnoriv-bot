@@ -12,6 +12,7 @@ const catalogo = require('./src/catalogo');
 const checkout = require('./src/checkout');
 
 const app = express();
+app.use(require('compression')()); // gzip: el catálogo y las apps bajan ~3 veces menos
 app.use(express.json({ limit: '2mb' })); // 2 MB: alcanza para subir el logo de la marca
 const subida = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
 
@@ -318,6 +319,7 @@ app.get('/wa', (req, res) => {
 });
 app.get('/catalogo', (req, res) => res.sendFile(path.join(__dirname, 'public', 'catalogo.html')));
 // Service worker del catálogo (para instalarlo como app en el celu)
+app.get('/catalogo/img/:id.jpg', catalogo.miniatura);
 app.get('/catalogo-sw.js', (req, res) => {
   res.set('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'public', 'catalogo-sw.js'));

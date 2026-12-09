@@ -455,10 +455,35 @@ const TIPOS_SLIDE = { portada: "Portada", texto: "Texto", lista: "Lista", produc
 const llevaFoto = () => true;
 const fotoPropia = (s, formato) => ["portada", "producto", "comparativa"].includes(s.tipo) || (s.tipo === "texto" && Boolean(s.producto_id)) || (s.tipo === "cta" && formato === "historias");
 
-async function achicarImagen(file, lado = 1600) {
+// Fotos HEIC del iPhone: Chrome en Windows/Android no las puede abrir, así que se convierten a JPG en el navegador
+// con heic2any (se descarga solo la primera vez que hace falta).
+const esHeic = (f) => /heic|heif/i.test(f.type || "") || /\.(heic|heif)$/i.test(f.name || "");
+let heic2anyCarga = null;
+function cargarHeic2any() {
+  if (window.heic2any) return Promise.resolve(window.heic2any);
+  heic2anyCarga = heic2anyCarga || new Promise((ok, ko) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js";
+    s.onload = () => (window.heic2any ? ok(window.heic2any) : ko(new Error("No se pudo cargar el conversor de fotos HEIC")));
+    s.onerror = () => { heic2anyCarga = null; ko(new Error("No se pudo cargar el conversor de fotos HEIC. Revisá la conexión.")); };
+    document.head.appendChild(s);
+  });
+  return heic2anyCarga;
+}
+async function aJpgSiHeic(file) {
+  if (!esHeic(file)) return file;
+  try {
+    const conv = await cargarHeic2any();
+    const r = await conv({ blob: file, toType: "image/jpeg", quality: 0.9 });
+    return Array.isArray(r) ? r[0] : r;
+  } catch (e) { throw new Error(`No se pudo convertir ${file.name} (foto HEIC del iPhone): ${e.message || e}`); }
+}
+
+async function achicarImagen(original, lado = 1600) {
+  const file = await aJpgSiHeic(original);
   const url = URL.createObjectURL(file);
   try {
-    const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error(`No se pudo leer ${file.name}`)); i.src = url; });
+    const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error(`No se pudo leer ${original.name}. Probá con una foto JPG o PNG.`)); i.src = url; });
     const k = Math.min(1, lado / Math.max(img.width, img.height));
     const c = document.createElement("canvas");
     c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
@@ -510,7 +535,7 @@ function ElegirFoto({ productoIds, nombres, actual, onElegir, onClose }) {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: "8px" }}>
             <label style={{ aspectRatio: "3/4", borderRadius: "10px", border: "1.5px dashed rgba(96,165,250,0.5)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "4px", color: "#60a5fa", fontSize: "12px", fontWeight: 600, cursor: subiendo ? "default" : "pointer", textAlign: "center", padding: "6px" }}>
               <span style={{ fontSize: "22px" }}>+</span>{subiendo || "Subir foto"}
-              <input type="file" accept="image/*" multiple={productoIds.length > 0} onChange={subir} disabled={Boolean(subiendo)} style={{ display: "none" }} />
+              <input type="file" accept="image/*,.heic,.heif" multiple={productoIds.length > 0} onChange={subir} disabled={Boolean(subiendo)} style={{ display: "none" }} />
             </label>
             {fotos === null && <div style={{ color: "#6b7280", fontSize: "13px", alignSelf: "center" }}>Cargando…</div>}
             {unicas.map(f => (
@@ -859,7 +884,7 @@ function EstudioIA({ datos }) {
                 {productos.filter(p => p.activo !== false).map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
               </select>
               <button onClick={() => pid ? setEligiendo(true) : setError("Elegí primero el producto")} style={chipSt(false)}>📷 De la galería</button>
-              <label style={{ ...chipSt(false), cursor: "pointer" }}>⬆ Subir<input type="file" accept="image/*" onChange={subirBase} style={{ display: "none" }} /></label>
+              <label style={{ ...chipSt(false), cursor: "pointer" }}>⬆ Subir<input type="file" accept="image/*,.heic,.heif" onChange={subirBase} style={{ display: "none" }} /></label>
             </div>
 
             <label style={labelSt}>{modo === "editar" ? "¿Qué cambio querés?" : "¿Qué imagen querés?"}</label>

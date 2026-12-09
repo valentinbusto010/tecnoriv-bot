@@ -76,6 +76,7 @@ async function armarCatalogo() {
     promo: promo ? { descuento: promo.descuento, hasta: fechaCorta(promo.hasta), regalo } : null,
     // Medios de pago del carrito. Tarjeta: 'online' (Mercado Pago, con MP_ACCESS_TOKEN en Render) o 'link' (se manda por WhatsApp).
     pagos: { tarjeta: process.env.MP_ACCESS_TOKEN ? 'online' : 'link', transferencia: Boolean(negocio.transferencia?.alias), efectivo: true },
+    cuotas_tarjeta: negocio.cuotasTarjeta || [],
     combos: (negocio.combos || []).filter((c) => c.ids.every((id) => productos.some((p) => p.id === id && p.estado !== 'agotado'))),
     productos,
   };

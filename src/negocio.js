@@ -5,7 +5,9 @@ module.exports = {
   ciudad: 'Río Cuarto, Córdoba',
   web: '', // ej: https://tecnoriv.com.ar
   whatsapp: '358 517-8319', // número del bot: se muestra en la descripción de Marketplace
-  mediosDePago: 'Todos los medios de pago: efectivo, transferencia, Mercado Pago y tarjetas de débito y crédito. Por ahora no hay cuotas sin interés',
+  mediosDePago: 'Todos los medios de pago: efectivo, transferencia, Mercado Pago y tarjetas de débito y crédito. Con tarjeta: 1 pago sin interés, 2 cuotas con 10% de recargo o 3 cuotas con 15% de recargo',
+  // Cuotas con tarjeta que muestra el catálogo y cotiza el bot: recargo (%) sobre el precio.
+  cuotasTarjeta: [{ n: 1, recargo: 0 }, { n: 2, recargo: 10 }, { n: 3, recargo: 15 }],
   envios: 'Envío gratis dentro de Río Cuarto y a Las Higueras. A Holmberg el envío cuesta $3.000. No hacemos envíos a otras ciudades',
   // Entregas a domicilio: salen a partir de las 17:30. Pedido hasta las 20 hs = se entrega ese mismo día; después, al día siguiente.
   entregas: 'Las entregas a domicilio salen a partir de las 17:30 hs. Los pedidos confirmados hasta las 20 hs se entregan ese mismo día; los que llegan después, al día siguiente',

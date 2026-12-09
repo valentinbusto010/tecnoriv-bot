@@ -60,7 +60,10 @@ const Foto = ({ p, alto }) => (
   </div>
 );
 
-const Precio = ({ p, grande, descEfectivo: descGeneral }) => { const descEfectivo = p.desc_efectivo ?? descGeneral; return (
+// Cuotas con tarjeta (recargo sobre el precio): [{ n, recargo }] → "2 cuotas de $6.600"
+const planCuotas = (precio, cuotas) => (cuotas || []).map(c => { const total = Math.round(precio * (1 + (Number(c.recargo) || 0) / 100)); return { n: c.n, recargo: Number(c.recargo) || 0, total, cuota: Math.round(total / c.n) }; });
+
+const Precio = ({ p, grande, descEfectivo: descGeneral, cuotas }) => { const descEfectivo = p.desc_efectivo ?? descGeneral; const plan = planCuotas(p.precio, cuotas); return (
   <div>
     {p.precio_anterior && <div style={{ color: "#6b7280", fontSize: grande ? "15px" : "12px", textDecoration: "line-through" }}>{fmt(p.precio_anterior)}</div>}
     <div style={{ fontSize: grande ? "30px" : "19px", fontWeight: 800, letterSpacing: "-0.02em", color: "#fff" }}>{fmt(p.precio)}</div>
@@ -71,6 +74,21 @@ const Precio = ({ p, grande, descEfectivo: descGeneral }) => { const descEfectiv
       </div>
     )}
     {p.cuotas > 0 && <div style={{ color: "#10b981", fontSize: grande ? "14px" : "11px", fontWeight: 700 }}>{p.cuotas} cuotas sin interés</div>}
+    {plan.length > 0 && (grande ? (
+      <div style={{ marginTop: "10px", background: "rgba(0,102,255,0.08)", border: "1px solid rgba(96,165,250,0.3)", borderRadius: "10px", padding: "8px 12px", display: "flex", flexDirection: "column", gap: "4px" }}>
+        <span style={{ color: "#93c5fd", fontSize: "12px", fontWeight: 700 }}>💳 Con tarjeta</span>
+        {plan.map(c => (
+          <div key={c.n} style={{ display: "flex", justifyContent: "space-between", gap: "12px", fontSize: "14px" }}>
+            <span style={{ color: "#e5e7eb" }}>{c.n === 1 ? "1 pago" : `${c.n} cuotas de ${fmt(c.cuota)}`}</span>
+            <span style={{ color: "#9ca3af" }}>{c.n === 1 ? `${fmt(c.total)} sin interés` : `Total ${fmt(c.total)}`}</span>
+          </div>
+        ))}
+      </div>
+    ) : (
+      <div style={{ marginTop: "6px", color: "#93c5fd", fontSize: "11px", fontWeight: 600, lineHeight: 1.5 }}>
+        {plan.map(c => <div key={c.n} style={{ whiteSpace: "nowrap" }}>{c.n === 1 ? `💳 1 pago ${fmt(c.total)}` : `${c.n} cuotas de ${fmt(c.cuota)}`}</div>)}
+      </div>
+    ))}
   </div>
 ); };
 
@@ -541,7 +559,7 @@ export default function App() {
                 <div key={x.id} className="tr-lift" style={{ ...card, padding: "8px", display: "flex", flexDirection: "column", gap: "8px", opacity: x.estado === "agotado" ? 0.75 : 1 }}>
                   <button onClick={() => setAbierto(x.id)} style={{ all: "unset", cursor: "pointer", display: "block" }}><Foto p={x} /></button>
                   <button onClick={() => setAbierto(x.id)} style={{ all: "unset", cursor: "pointer", fontSize: "13px", fontWeight: 700, lineHeight: 1.3, minHeight: "34px", padding: "0 4px" }}>{x.nombre}</button>
-                  <div style={{ padding: "0 4px", marginTop: "auto" }}><Precio p={x} descEfectivo={descEf} /></div>
+                  <div style={{ padding: "0 4px", marginTop: "auto" }}><Precio p={x} descEfectivo={descEf} cuotas={datos?.cuotas_tarjeta} /></div>
                   {x.estado === "agotado"
                     ? <Btn href={linkWa(`¡Hola Tecno Riv! 👋 ¿Cuándo vuelve a entrar el ${x.nombre}?`)} variant="ghost" style={{ padding: "9px", fontSize: "12px" }}>Avisame cuando entre</Btn>
                     : n ? <div style={{ display: "flex", justifyContent: "center" }}><Cantidad n={n} onMas={() => poner(x.id, n + 1)} onMenos={() => poner(x.id, n - 1)} /></div>
@@ -582,7 +600,7 @@ export default function App() {
           <Foto p={p} />
           <div style={{ color: "#1EB6FF", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.12em", margin: "14px 0 4px" }}>{p.categoria}</div>
           <h2 style={{ margin: "0 0 10px", fontSize: "22px", letterSpacing: "-0.02em" }}>{p.nombre}</h2>
-          <Precio p={p} grande descEfectivo={descEf} />
+          <Precio p={p} grande descEfectivo={descEf} cuotas={datos?.cuotas_tarjeta} />
           {p.descripcion && <p style={{ color: "#9ca3af", fontSize: "14px", lineHeight: 1.6, margin: "12px 0 0" }}>{p.descripcion}</p>}
           {p.regalo && promo?.regalo && <p style={{ color: "#93c5fd", fontSize: "13px", margin: "10px 0 0" }}>🎁 Te llevás de regalo: {promo.regalo.nombre} (hasta agotar stock).</p>}
           <div style={{ display: "flex", gap: "8px", marginTop: "16px", flexWrap: "wrap" }}>

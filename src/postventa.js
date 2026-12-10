@@ -350,10 +350,19 @@ async function procesarBaja(from, texto) {
 }
 
 // Meta avisa después si un mensaje no se pudo entregar (ej. plantilla no aprobada).
+// Guarda si el mensaje llegó al celular ('entregado') o se leyó ('leido'), o por qué falló.
 async function registrarEstado(st) {
-  if (!st?.id || st.status !== 'failed') return;
-  const error = wa.explicarErrorWA({ response: { data: { error: st.errors?.[0] || {} } } });
-  await supabase.from('mensajes_auto').update({ estado: 'error', error }).eq('wa_id', st.id);
+  if (!st?.id) return;
+  if (st.status === 'failed') {
+    const error = wa.explicarErrorWA({ response: { data: { error: st.errors?.[0] || {} } } });
+    await supabase.from('mensajes_auto').update({ estado: 'error', error }).eq('wa_id', st.id);
+    return;
+  }
+  const estado = { delivered: 'entregado', read: 'leido' }[st.status];
+  if (!estado) return;
+  // 'leido' pisa a 'entregado', nunca al revés (Meta puede mandarlos desordenados).
+  const previos = estado === 'leido' ? ['enviado', 'entregado'] : ['enviado'];
+  await supabase.from('mensajes_auto').update({ estado }).eq('wa_id', st.id).in('estado', previos);
 }
 
 async function beneficioDe(telefono) {

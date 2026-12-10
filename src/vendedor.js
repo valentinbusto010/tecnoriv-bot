@@ -72,6 +72,8 @@ Dejá claro que se transfiere cuando recibe el producto, no antes. No inventes o
 Ejemplo: [VENTA: Smartwatch T900 Ultra | 1 | $39.990 | Juan Pérez | envío a Belgrano 123 | transferencia]
 Si sumó un complemento, van dos marcas seguidas, una por producto, con el mismo nombre, entrega y pago.
 
+CONSULTA (aviso al dueño): cuando el cliente pregunta por un producto concreto, su precio, stock, una promo o un combo, y en ese mensaje NO agregás [VENTA] ni [HUMANO], agregá al final [CONSULTA: producto o tema corto] (ej: [CONSULTA: combo cabezal + cable]). Una sola por mensaje. No la pongas en saludos, agradecimientos ni preguntas generales ("qué tienen").
+
 CÓMO NOS CONOCIÓ: en el mensaje donde agregás la marca [VENTA], cerrá con una sola línea: "¿Cómo nos conociste? ¿Instagram, Marketplace o te recomendó alguien?". Si el cliente contesta eso, agradecé en una línea y agregá al final [ORIGEN: Instagram | Marketplace | Recomendación | Catálogo web | Otro] (elegí una sola opción). Preguntalo una sola vez y no insistas si no contesta. Si en las instrucciones dice que ya sabemos cómo nos conoció, no lo preguntes.
 
 COMPLEMENTOS (sumar un accesorio a la venta):
@@ -174,6 +176,7 @@ async function responderCliente(historial, imagen = null, extra = '') {
   const ventas = [...respuesta.matchAll(/\[VENTA:\s*([^\]]+)\]/gi)].map((m) => m[1].trim());
   const humano = respuesta.match(/\[HUMANO:\s*([^\]]+)\]/i);
   const origen = respuesta.match(/\[ORIGEN:\s*([^\]]+)\]/i);
+  const consulta = respuesta.match(/\[CONSULTA:\s*([^\]]+)\]/i);
   const normalizar = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
   // Resguardo: no repetir una foto ya mandada (nota interna [Fotos ya enviadas: …] que guarda el webhook),
   // salvo que en su último mensaje el cliente pida una foto o imagen.
@@ -194,6 +197,7 @@ async function responderCliente(historial, imagen = null, extra = '') {
     .replace(/\[VENTA:[^\]]*\]/gi, '')
     .replace(/\[HUMANO:[^\]]*\]/gi, '')
     .replace(/\[ORIGEN:[^\]]*\]/gi, '')
+    .replace(/\[CONSULTA:[^\]]*\]/gi, '')
     .replace(/\[FOTO:[^\]]*\]/gi, '')
     .replace(/\[CATALOGO\]/gi, '')
     .replace(/\[Cat[aá]logo enviado\]/gi, '')
@@ -201,7 +205,7 @@ async function responderCliente(historial, imagen = null, extra = '') {
     .replace(/\[NADA\]/gi, '')
     .trim();
   const catalogo = /\[CATALOGO\]/i.test(respuesta);
-  return { texto, nada: !texto && /\[NADA\]/i.test(respuesta), venta: ventas[0] || null, ventas, humano: humano ? humano[1].trim() : null, fotos, origen: origen ? origen[1].trim() : null, catalogo };
+  return { texto, nada: !texto && /\[NADA\]/i.test(respuesta), venta: ventas[0] || null, ventas, humano: humano ? humano[1].trim() : null, fotos, origen: origen ? origen[1].trim() : null, consulta: consulta ? consulta[1].trim() : null, catalogo };
 }
 
 module.exports = { responderCliente, formatearPrecio };

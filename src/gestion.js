@@ -199,6 +199,8 @@ const AYUDA_DUENO = `Comandos:
 • resumen → ventas y gastos del mes
 • catalogo → te manda el botón "Ver catálogo" para probarlo
 • hoy → el resumen diario completo (ventas de ayer, pendientes, stock, consejo)
+• cualquier otra pregunta ("¿qué pedidos tengo pendientes?", "cargá un gasto de 5000 en envíos") → te contesta el asistente del negocio
+• #cliente hola → probás el bot de ventas como si fueras un cliente
 Categorías: ${CATEGORIAS_GASTO.join(', ')}`;
 
 async function cargarGasto(texto) {

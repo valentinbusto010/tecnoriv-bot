@@ -56,6 +56,56 @@ async function mandarCatalogos(to) {
   if (!ok) throw new Error('No se pudo mandar ningún catálogo');
   return ok;
 }
+// ───────── Asistente del dueño por WhatsApp ─────────
+// El dueño le escribe al bot y le contesta el asistente de /gestion con los datos reales del negocio.
+// Los cambios (cargar venta, gasto, stock, precios…) quedan esperando un "sí" antes de hacerse.
+const asistente = require('./src/asistente');
+const accionesPendientes = new Map(); // dueño -> { acciones, hasta }
+const HIST_DUENO = (tel) => 'asistente:' + tel; // historial aparte del chat de ventas
+// Markdown del asistente (**negrita**) al formato de WhatsApp (*negrita*)
+const aWhatsapp = (t) => String(t || '').replace(/\*\*(.+?)\*\*/g, '*$1*').replace(/^#+\s*/gm, '').trim();
+async function asistenteDueno(from, texto) {
+  try {
+    const pend = accionesPendientes.get(from);
+    if (pend && Date.now() < pend.hasta) {
+      if (/^(s[ií]+|dale|confirmo|confirmar|ok|okey|hacelo|de una)(?=[\s.!,]|$)/i.test(texto)) {
+        accionesPendientes.delete(from);
+        const hechos = [];
+        for (const a of pend.acciones) {
+          try {
+            await asistente.ACCIONES[a.herramienta](a.datos || {});
+            hechos.push(`✅ ${a.titulo}${a.detalle ? ': ' + a.detalle.split('\n')[0] : ''}`);
+          } catch (e) { hechos.push(`❌ ${a.titulo}: ${e.message}`); }
+        }
+        const r = hechos.join('\n');
+        await enviarWhatsApp(from, r);
+        await guardarMensaje(HIST_DUENO(from), 'user', texto);
+        await guardarMensaje(HIST_DUENO(from), 'assistant', r);
+        return;
+      }
+      if (/^(no|cancel[aá]|cancelar|dej[aá])(?=[\s.!,]|$)/i.test(texto)) {
+        accionesPendientes.delete(from);
+        await enviarWhatsApp(from, 'Listo, no hice ningún cambio 👌');
+        return;
+      }
+      accionesPendientes.delete(from); // escribió otra cosa: la propuesta anterior se descarta
+    }
+    const historial = await obtenerHistorial(HIST_DUENO(from)).catch(() => []);
+    const r = await asistente.conversar({ mensajes: [...historial, { role: 'user', content: texto }], app: 'gestion' });
+    let salida = aWhatsapp(r.texto);
+    if (r.acciones?.length) {
+      accionesPendientes.set(from, { acciones: r.acciones, hasta: Date.now() + 30 * 60e3 });
+      salida += `${salida ? '\n\n' : ''}*Para confirmar:*\n${r.acciones.map((a) => `• ${a.titulo}${a.detalle ? ': ' + a.detalle.replace(/\n/g, ' · ') : ''}`).join('\n')}\n\nRespondé *SÍ* para hacerlo o *NO* para cancelar.`;
+    }
+    await enviarWhatsApp(from, salida.slice(0, 3900));
+    await guardarMensaje(HIST_DUENO(from), 'user', texto);
+    await guardarMensaje(HIST_DUENO(from), 'assistant', salida);
+  } catch (e) {
+    console.error('Asistente del dueño:', e.response?.data || e.message);
+    await enviarWhatsApp(from, `No pude responder ahora (${explicarError(e)}). Probá de nuevo en un rato o usá el asistente en /gestion.`).catch(() => {});
+  }
+}
+
 const consultasAvisadas = new Map(); // cliente|tema -> cuándo se avisó al dueño
 const AVISO_OTRO = 'Por ahora solo puedo leer mensajes de texto y fotos. ¿Me escribís tu consulta? 🙌';
 
@@ -121,9 +171,18 @@ app.post('/webhook', async (req, res) => {
       return;
     }
     if (message.type === 'text' && gestion.esDueno(from)) {
-      const respuesta = await gestion.comandoDueno(message.text.body).catch((e) => `Error: ${e.message}`);
+      const cuerpo = message.text.body.trim();
+      const respuesta = await gestion.comandoDueno(cuerpo).catch((e) => `Error: ${e.message}`);
       if (respuesta) {
         await enviarWhatsApp(from, respuesta);
+        return;
+      }
+      // "#cliente …": el dueño prueba el bot de ventas como si fuera un cliente.
+      if (/^#cliente\b/i.test(cuerpo)) {
+        message.text.body = cuerpo.replace(/^#cliente\b\s*/i, '') || 'hola';
+      } else {
+        // Todo lo demás lo contesta el asistente del negocio (ventas, pedidos, stock, finanzas).
+        await asistenteDueno(from, cuerpo);
         return;
       }
     }

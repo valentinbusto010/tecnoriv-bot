@@ -56,6 +56,7 @@ async function mandarCatalogos(to) {
   if (!ok) throw new Error('No se pudo mandar ningún catálogo');
   return ok;
 }
+const consultasAvisadas = new Map(); // cliente|tema -> cuándo se avisó al dueño
 const AVISO_OTRO = 'Por ahora solo puedo leer mensajes de texto y fotos. ¿Me escribís tu consulta? 🙌';
 
 // Si el cliente manda varios mensajes seguidos ("hola" + "una consulta", "a qué hora?" + "?"), se espera unos
@@ -179,7 +180,7 @@ app.post('/webhook', async (req, res) => {
     const extra = (await postventa.contextoCliente(from).catch(() => '')) +
       (await checkout.contextoCliente(from, text).catch(() => '')) +
       (conocido ? `\nCÓMO NOS CONOCIÓ: ya lo sabemos (${conocido}), no lo preguntes.` : '');
-    const { texto, nada, ventas, humano, fotos, origen, catalogo: verCatalogo } = await responderCliente([...historial, { role: 'user', content: text }], imagen, extra);
+    const { texto, nada, ventas, humano, fotos, origen, consulta, catalogo: verCatalogo } = await responderCliente([...historial, { role: 'user', content: text }], imagen, extra);
 
     const enviadas = [];
     for (const foto of fotos) {
@@ -229,6 +230,16 @@ app.post('/webhook', async (req, res) => {
       if (lineas.length) {
         const extra = lineas.length > 1 ? `\nTotal: ${gestion.fmt(total)}` : '';
         await avisarDueno(`🛒 NUEVA VENTA ${ids.join(' ')}\nCliente: +${from}\n${lineas.join('\n')}${extra}\n${lineas.datos || ''}\nYa está en /gestion como pendiente.`);
+      }
+    }
+    // Consultas que el bot atiende solo (precio, stock, combos): aviso al dueño, uno por cliente y tema cada 12 h.
+    if (consulta && !humano && !ventas.length) {
+      const clave = `${from}|${consulta.toLowerCase()}`;
+      const ahora = Date.now();
+      for (const [k, t] of consultasAvisadas) if (ahora - t > 12 * 3600e3) consultasAvisadas.delete(k);
+      if (!consultasAvisadas.has(clave)) {
+        consultasAvisadas.set(clave, ahora);
+        await avisarDueno(`💬 CONSULTA\nCliente: ${nombrePerfil ? nombrePerfil + ' ' : ''}+${from}\nPregunta por: ${consulta}\nMensaje: ${String(text).slice(0, 160)}`);
       }
     }
     if (humano) {

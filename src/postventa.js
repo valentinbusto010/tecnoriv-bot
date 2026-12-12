@@ -351,8 +351,12 @@ async function procesarBaja(from, texto) {
 
 // Meta avisa después si un mensaje no se pudo entregar (ej. plantilla no aprobada).
 // Guarda si el mensaje llegó al celular ('entregado') o se leyó ('leido'), o por qué falló.
+// Últimos estados que mandó Meta (diagnóstico: si nunca llega ninguno, el webhook no recibe los estados de entrega).
+const estadosRecibidos = [];
 async function registrarEstado(st) {
   if (!st?.id) return;
+  estadosRecibidos.unshift({ at: new Date().toISOString(), id: String(st.id).slice(-12), status: st.status, to: st.recipient_id, error: st.errors?.[0] ? `${st.errors[0].code} ${st.errors[0].title || ''} ${st.errors[0].error_data?.details || ''}`.trim() : null });
+  estadosRecibidos.length = Math.min(estadosRecibidos.length, 30);
   if (st.status === 'failed') {
     const error = wa.explicarErrorWA({ response: { data: { error: st.errors?.[0] || {} } } });
     await supabase.from('mensajes_auto').update({ estado: 'error', error }).eq('wa_id', st.id);
@@ -437,6 +441,7 @@ function router(chequearClave, explicarError = (e) => e.message) {
       enCola: { seguimiento: seg.count || 0, recompra: rec.count || 0 },
       whatsapp: Boolean(process.env.WHATSAPP_TOKEN && process.env.PHONE_NUMBER_ID), dueno: Boolean(process.env.OWNER_PHONE),
       plantillas: PLANTILLAS,
+      estadosRecibidos,
     });
   });
 

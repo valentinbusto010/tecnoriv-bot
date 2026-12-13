@@ -266,7 +266,7 @@ const AJUSTES_DEFECTO = {
   postventa_activa: 1, dias_seguimiento: 3, dias_recompra: 35, recompra_descuento: 10, resumen_activo: 1, resumen_hora: 8,
 };
 // Claves internas de "ajustes" que no son configuración del panel
-const AJUSTES_OCULTOS = '(logo_marca,resumen_texto,resumen_ultimo,dueno_ultimo)';
+const AJUSTES_OCULTOS = '(logo_marca,resumen_texto,resumen_ultimo,dueno_ultimo,push_vapid,push_subs)';
 const AJUSTES_TEXTO = ['promo_hasta', 'promo_regalo_categoria'];
 
 const CAMPOS = {
@@ -343,6 +343,7 @@ function router(chequearClave, explicarError = (e) => e.message) {
   const r = express.Router();
   r.use(chequearClave);
   r.use((req, res, next) => (supabase ? next() : res.status(503).json({ error: 'Faltan SUPABASE_URL o SUPABASE_KEY en Render.' })));
+  r.use(require('./push').router(express)); // notificaciones de la app (/api/gestion/push/…)
 
   const responder = (res, { data, error }) => (error ? res.status(400).json({ error: error.message }) : res.json(data ?? { ok: true }));
 

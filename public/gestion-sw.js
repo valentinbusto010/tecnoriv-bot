@@ -1,6 +1,6 @@
 // Service worker de la app de gestión. Siempre pide los datos frescos al servidor:
 // solo guarda la pantalla para que la app abra aunque el servidor tarde o no haya señal.
-const CACHE = 'tecnoriv-gestion-v1';
+const CACHE = 'tecnoriv-gestion-v2';
 const PANTALLA = ['/gestion', '/gestion.js', '/app/icono-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -11,6 +11,28 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))));
   self.clients.claim();
+});
+
+// Notificaciones (ventas, pedidos, consultas): las manda el servidor con Web Push.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { titulo: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || 'Tecno Riv', {
+    body: d.cuerpo || '',
+    icon: '/app/icono-192.png',
+    badge: '/app/icono-192.png',
+    tag: String(Date.now()),
+    data: { url: d.url || '/gestion' },
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = e.notification.data?.url || '/gestion';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((ws) => {
+    const w = ws.find((c) => c.url.includes('/gestion'));
+    return w ? w.focus() : self.clients.openWindow(url);
+  }));
 });
 
 self.addEventListener('fetch', (e) => {

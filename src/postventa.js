@@ -323,6 +323,7 @@ async function enviarResumen() {
 // Avisos al dueño (venta cerrada, cliente que necesita atención). Fuera de su ventana de 24 h el texto libre
 // no se entrega (error 131047), así que va por la plantilla tr_aviso con el aviso en una línea.
 async function avisarDueno(texto) {
+  require('./push').avisarTexto(texto); // también como notificación de la app de Gestión
   if (!process.env.OWNER_PHONE) return { ok: false, error: 'Falta OWNER_PHONE en Render' };
   const tel = telInternacional(process.env.OWNER_PHONE);
   if (!supabase) return wa.enviarTexto(tel, texto).then(() => ({ ok: true, via: 'texto' }), (e) => ({ ok: false, error: wa.explicarErrorWA(e) }));

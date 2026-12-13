@@ -192,6 +192,49 @@ const Fila = ({ children, last }) => (
 );
 
 // ─── DASHBOARD ─────────────────────────────────────────────────────────────────
+// ─── AVISOS EN EL CELULAR (notificaciones de la app) ───────────────────────────
+const b64aBytes = (b64) => { const p = "=".repeat((4 - b64.length % 4) % 4); const s = atob((b64 + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+function AvisosCelular() {
+  const soporta = typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const iphoneSinInstalar = /iphone|ipad/i.test(navigator.userAgent) && !(window.navigator.standalone || window.matchMedia?.("(display-mode: standalone)").matches);
+  const [estado, setEstado] = useState(() => !soporta ? "no" : Notification.permission === "denied" ? "bloqueado" : "?");
+  const [msg, setMsg] = useState("");
+  useEffect(() => {
+    if (!soporta) return;
+    navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => setEstado(e => e === "bloqueado" ? e : s ? "activo" : "inactivo")).catch(() => setEstado("inactivo"));
+  }, []); // eslint-disable-line
+  const activar = async () => {
+    setMsg("");
+    try {
+      setEstado("activando");
+      const permiso = await Notification.requestPermission();
+      if (permiso !== "granted") { setEstado(permiso === "denied" ? "bloqueado" : "inactivo"); return; }
+      const { publicKey } = await api("/push/clave");
+      const reg = await navigator.serviceWorker.ready;
+      const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64aBytes(publicKey) });
+      await api("/push/suscribir", "POST", { suscripcion: sub.toJSON(), aparato: navigator.userAgent.slice(0, 80) });
+      await api("/push/probar", "POST");
+      setEstado("activo"); setMsg("Listo: te mandamos una notificación de prueba.");
+    } catch (e) { setEstado("inactivo"); setMsg(e.message || "No se pudo activar"); }
+  };
+  if (estado === "activo" && !msg) return null;
+  return (
+    <div style={{ ...card, padding: "14px 16px", marginBottom: "14px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", borderColor: "rgba(30,182,255,0.35)" }}>
+      <span style={{ fontSize: "22px" }}>🔔</span>
+      <div style={{ flex: 1, minWidth: "200px", fontSize: "14px", lineHeight: 1.45 }}>
+        <div style={{ color: "#fff", fontWeight: 700 }}>{estado === "activo" ? "Avisos activados en este celular" : "Recibí los avisos en este celular"}</div>
+        <div style={{ color: "#9ca3af", fontSize: "13px" }}>
+          {msg || (estado === "no" ? (iphoneSinInstalar ? "En iPhone: abrí /gestion en Safari, tocá Compartir → \"Agregar a inicio\" y activalos desde esa app." : "Este navegador no permite notificaciones.")
+            : estado === "bloqueado" ? "Las notificaciones están bloqueadas: habilitalas en los ajustes del celular para esta app."
+            : iphoneSinInstalar ? "En iPhone: primero agregá Gestión a la pantalla de inicio (Compartir → \"Agregar a inicio\") y activalos desde ahí."
+            : "Ventas, pedidos del catálogo y consultas, como notificación (además de WhatsApp).")}
+        </div>
+      </div>
+      {["inactivo", "activando", "?"].includes(estado) && !(iphoneSinInstalar) && <Btn onClick={activar} disabled={estado === "activando"} style={{ padding: "9px 16px", fontSize: "14px" }}>{estado === "activando" ? "Activando…" : "Activar avisos"}</Btn>}
+    </div>
+  );
+}
+
 const Dashboard = ({ pedidos, productos, gastos, clientes, ajustes, irA }) => {
   const ini = inicioMes();
   const delMes = validos(pedidos).filter(p => p.fecha >= ini);
@@ -206,6 +249,7 @@ const Dashboard = ({ pedidos, productos, gastos, clientes, ajustes, irA }) => {
 
   return (
     <div>
+      <AvisosCelular />
       <div className="tr-hero" style={card}>
         <div style={{ position: "relative", zIndex: 1 }}>
           <div style={{ color: "#1EB6FF", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.16em", marginBottom: "12px" }}>Resumen · {nombreMes()}</div>

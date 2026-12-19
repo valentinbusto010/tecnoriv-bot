@@ -47,6 +47,24 @@ const Etiqueta = ({ color, children }) => (
   <span style={{ fontSize: "10px", fontWeight: 800, letterSpacing: "0.04em", background: color, color: "#fff", padding: "3px 8px", borderRadius: "100px", whiteSpace: "nowrap", boxShadow: "0 4px 10px -4px rgba(0,0,0,.6)" }}>{children}</span>
 );
 
+// ─── FIESTAS: decoración automática del 1/12 al 6/1 (después se apaga sola) ───
+const FIESTAS = (() => { const d = new Date(); return (d.getMonth() === 11) || (d.getMonth() === 0 && d.getDate() <= 6); })();
+const ES_REGALO = (p) => FIESTAS && p.estado !== "agotado" && /wearables|audio/i.test(p.categoria || "");
+// Nieve suave: copos CSS, sin bloquear toques; no se muestra si el celu pide "reducir movimiento".
+const Nieve = () => (
+  <div className="tr-nieve" aria-hidden="true">
+    {Array.from({ length: 28 }, (_, i) => (
+      <span key={i} style={{ left: `${(i * 37) % 100}%`, animationDuration: `${9 + (i % 7) * 1.6}s`, animationDelay: `${-(i * 1.3) % 14}s`, opacity: 0.25 + (i % 5) * 0.12, width: 3 + (i % 3) * 2, height: 3 + (i % 3) * 2 }} />
+    ))}
+  </div>
+);
+// Guirnalda de lucecitas arriba de la portada
+const Guirnalda = () => (
+  <div aria-hidden="true" style={{ position: "absolute", top: 0, left: 0, right: 0, height: 18, display: "flex", justifyContent: "space-around", pointerEvents: "none", zIndex: 2 }}>
+    {Array.from({ length: 14 }, (_, i) => <span key={i} className="tr-luz" style={{ width: 9, height: 13, borderRadius: "50% 50% 45% 45%", marginTop: i % 2 ? 6 : 2, background: ["#ff4d5e", "#ffd166", "#3ddc84", "#1EB6FF"][i % 4], animationDelay: `${(i % 4) * 0.35}s` }} />)}
+  </div>
+);
+
 const Foto = ({ p, alto }) => (
   <div style={{ position: "relative", aspectRatio: "1", background: "rgba(255,255,255,0.03)", borderRadius: "12px", overflow: "hidden", ...(alto ? { height: alto, aspectRatio: "auto" } : {}) }}>
     {p.imagen ? <img src={(alto ? p.imagen_media : p.imagen_chica) || p.imagen} alt={p.nombre} loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", filter: p.estado === "agotado" ? "grayscale(.8) brightness(.6)" : "none" }} />
@@ -56,6 +74,7 @@ const Foto = ({ p, alto }) => (
       {p.estado === "ultimas" && <Etiqueta color="#d97706">ÚLTIMAS UNIDADES</Etiqueta>}
       {p.estado === "agotado" && <Etiqueta color="#475569">AGOTADO</Etiqueta>}
       {p.regalo && <Etiqueta color="#0066FF">🎁 CON REGALO</Etiqueta>}
+      {!p.regalo && ES_REGALO(p) && <Etiqueta color="#B91C1C">🎄 IDEAL PARA REGALAR</Etiqueta>}
     </div>
   </div>
 );
@@ -502,11 +521,12 @@ export default function App() {
 
       <div style={{ maxWidth: "1040px", margin: "0 auto", width: "100%", padding: "18px 16px 120px", boxSizing: "border-box" }}>
         {/* Portada */}
-        <div className="tr-hero" style={card}>
+        <div className="tr-hero" style={FIESTAS ? { ...card, position: "relative", borderColor: "rgba(255,209,102,0.35)", boxShadow: "0 0 0 1px rgba(255,77,94,0.12), 0 24px 60px -28px rgba(255,77,94,0.45)" } : card}>
+          {FIESTAS && <Guirnalda />}
           <div style={{ position: "relative", zIndex: 1 }}>
-            <div style={{ color: "#1EB6FF", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.16em", marginBottom: "12px" }}>Catálogo · precios en vivo</div>
-            <h1>Tecnología<br /><span>a un mensaje.</span></h1>
-            <p style={{ color: "#8b93a7", fontSize: "14px", lineHeight: 1.55, margin: "14px 0 0", maxWidth: "340px" }}>Elegí lo que te gusta, sumalo al carrito y pagá con tarjeta, transferencia o efectivo.</p>
+            <div style={{ color: FIESTAS ? "#ffd166" : "#1EB6FF", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.16em", marginBottom: "12px", marginTop: FIESTAS ? "10px" : 0 }}>{FIESTAS ? "🎄 Felices Fiestas · precios en vivo" : "Catálogo · precios en vivo"}</div>
+            <h1>{FIESTAS ? "Regalá tecnología" : "Tecnología"}<br /><span>a un mensaje.</span></h1>
+            <p style={{ color: "#8b93a7", fontSize: "14px", lineHeight: 1.55, margin: "14px 0 0", maxWidth: "340px" }}>{FIESTAS ? "Los regalos de estas fiestas, con envío gratis en Río Cuarto. Pedí hasta las 20 hs y te llega en el día." : "Elegí lo que te gusta, sumalo al carrito y pagá con tarjeta, transferencia o efectivo."}</p>
           </div>
           <Marca3D alto={210} />
         </div>
@@ -652,7 +672,14 @@ const Hoja = ({ children, onClose, titulo }) => (
 const Shell = ({ children }) => (
   <div style={{ minHeight: "100vh", background: "#05070d", fontFamily: "'Space Grotesk', 'Inter', system-ui, sans-serif", color: "#fff", display: "flex", flexDirection: "column", position: "relative", isolation: "isolate" }}>
     <Fondo />
+    {FIESTAS && <Nieve />}
     <style>{`
+.tr-nieve{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.tr-nieve span{position:absolute;top:-12px;border-radius:50%;background:#fff;filter:blur(.4px);animation-name:tr-cae;animation-timing-function:linear;animation-iteration-count:infinite}
+@keyframes tr-cae{0%{transform:translate3d(0,-12px,0)}50%{transform:translate3d(14px,50vh,0)}100%{transform:translate3d(-8px,105vh,0)}}
+.tr-luz{box-shadow:0 0 10px currentColor;animation:tr-brilla 1.4s ease-in-out infinite alternate}
+@keyframes tr-brilla{from{opacity:.45;filter:brightness(.8)}to{opacity:1;filter:brightness(1.25)}}
+@media (prefers-reduced-motion:reduce){.tr-nieve{display:none}.tr-luz{animation:none}}
 .tr-grilla{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .tr-beneficios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
 @media (max-width:640px){.tr-beneficios{display:flex;overflow-x:auto;margin:0 -16px 14px;padding:0 16px 4px;scrollbar-width:none}.tr-beneficios>div{min-width:230px}

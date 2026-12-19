@@ -53,8 +53,8 @@ const ES_REGALO = (p) => FIESTAS && p.estado !== "agotado" && /wearables|audio/i
 // Nieve suave: copos CSS, sin bloquear toques; no se muestra si el celu pide "reducir movimiento".
 const Nieve = () => (
   <div className="tr-nieve" aria-hidden="true">
-    {Array.from({ length: 28 }, (_, i) => (
-      <span key={i} style={{ left: `${(i * 37) % 100}%`, animationDuration: `${9 + (i % 7) * 1.6}s`, animationDelay: `${-(i * 1.3) % 14}s`, opacity: 0.25 + (i % 5) * 0.12, width: 3 + (i % 3) * 2, height: 3 + (i % 3) * 2 }} />
+    {Array.from({ length: 48 }, (_, i) => (
+      <span key={i} style={{ left: `${(i * 37 + (i >> 3) * 5) % 100}%`, animationDuration: `${8 + (i % 7) * 1.5}s`, animationDelay: `${-(i * 1.1) % 16}s`, opacity: 0.45 + (i % 5) * 0.11, width: 3 + (i % 4) * 1.7, height: 3 + (i % 4) * 1.7 }} />
     ))}
   </div>
 );
@@ -719,8 +719,8 @@ const Shell = ({ children }) => (
     {FIESTAS && <Cortina />}
     {FIESTAS && <Nieve />}
     <style>{`
-.tr-nieve{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-.tr-nieve span{position:absolute;top:-12px;border-radius:50%;background:#fff;filter:blur(.4px);animation-name:tr-cae;animation-timing-function:linear;animation-iteration-count:infinite}
+.tr-nieve{position:fixed;inset:0;pointer-events:none;z-index:45;overflow:hidden}
+.tr-nieve span{position:absolute;top:-12px;border-radius:50%;background:#fff;filter:blur(.4px);box-shadow:0 0 6px rgba(255,255,255,.6);animation-name:tr-cae;animation-timing-function:linear;animation-iteration-count:infinite}
 @keyframes tr-cae{0%{transform:translate3d(0,-12px,0)}50%{transform:translate3d(14px,50vh,0)}100%{transform:translate3d(-8px,105vh,0)}}
 .tr-luz{box-shadow:0 0 10px currentColor;animation:tr-brilla 1.4s ease-in-out infinite alternate}
 @keyframes tr-brilla{from{opacity:.45;filter:brightness(.8)}to{opacity:1;filter:brightness(1.25)}}

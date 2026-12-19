@@ -58,11 +58,29 @@ const Nieve = () => (
     ))}
   </div>
 );
-// Guirnalda de lucecitas arriba de la portada
-const Guirnalda = () => (
-  <div aria-hidden="true" style={{ position: "absolute", top: 0, left: 0, right: 0, height: 18, display: "flex", justifyContent: "space-around", pointerEvents: "none", zIndex: 2 }}>
-    {Array.from({ length: 14 }, (_, i) => <span key={i} className="tr-luz" style={{ width: 9, height: 13, borderRadius: "50% 50% 45% 45%", marginTop: i % 2 ? 6 : 2, background: ["#ff4d5e", "#ffd166", "#3ddc84", "#1EB6FF"][i % 4], animationDelay: `${(i % 4) * 0.35}s` }} />)}
-  </div>
+// Cortina de luces cálidas de fondo (tiras verticales que titilan), en todo el catálogo
+const CORTINA = (() => {
+  const g = [[], [], []]; let k = 0;
+  for (let i = 0; i < 16; i++) {
+    const x = 3 + i * 6.2 + ((i * 7) % 3) * 0.6;
+    const largo = 70 + ((i * 37) % 31);
+    for (let y = 1.5 + (i % 3) * 0.9; y < largo; y += 3.1 + ((i + y) % 2) * 0.5) {
+      const dx = Math.sin((y + i * 11) / 6) * 0.5;
+      g[k++ % 3].push([x + dx, y]);
+    }
+  }
+  return g;
+})();
+const Cortina = () => (
+  <svg className="tr-cortina" aria-hidden="true" width="100%" height="100%">
+    <defs><radialGradient id="tr-foco"><stop offset="0" stopColor="#fffbe8" /><stop offset=".22" stopColor="#ffe08a" /><stop offset=".45" stopColor="rgba(255,190,80,.45)" /><stop offset="1" stopColor="rgba(255,170,50,0)" /></radialGradient></defs>
+    {Array.from({ length: 16 }, (_, i) => { const x = 3 + i * 6.2 + ((i * 7) % 3) * 0.6; return <line key={"w" + i} x1={`${x}%`} y1="0" x2={`${x}%`} y2={`${70 + ((i * 37) % 31)}%`} stroke="rgba(255,200,120,0.18)" strokeWidth="1" />; })}
+    {CORTINA.map((grupo, gi) => (
+      <g key={gi} className={`tr-titila tr-t${gi}`}>
+        {grupo.map(([x, y], j) => <circle key={j} cx={`${x}%`} cy={`${y}%`} r="7" fill="url(#tr-foco)" />)}
+      </g>
+    ))}
+  </svg>
 );
 
 const Foto = ({ p, alto }) => (
@@ -522,7 +540,6 @@ export default function App() {
       <div style={{ maxWidth: "1040px", margin: "0 auto", width: "100%", padding: "18px 16px 120px", boxSizing: "border-box" }}>
         {/* Portada */}
         <div className="tr-hero" style={FIESTAS ? { ...card, position: "relative", borderColor: "rgba(255,209,102,0.35)", boxShadow: "0 0 0 1px rgba(255,77,94,0.12), 0 24px 60px -28px rgba(255,77,94,0.45)" } : card}>
-          {FIESTAS && <Guirnalda />}
           <div style={{ position: "relative", zIndex: 1 }}>
             <div style={{ color: FIESTAS ? "#ffd166" : "#1EB6FF", fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.16em", marginBottom: "12px", marginTop: FIESTAS ? "10px" : 0 }}>{FIESTAS ? "🎄 Felices Fiestas · precios en vivo" : "Catálogo · precios en vivo"}</div>
             <h1>{FIESTAS ? "Regalá tecnología" : "Tecnología"}<br /><span>a un mensaje.</span></h1>
@@ -699,6 +716,7 @@ const Hoja = ({ children, onClose, titulo }) => (
 const Shell = ({ children }) => (
   <div style={{ minHeight: "100vh", background: "#05070d", fontFamily: "'Space Grotesk', 'Inter', system-ui, sans-serif", color: "#fff", display: "flex", flexDirection: "column", position: "relative", isolation: "isolate" }}>
     <Fondo />
+    {FIESTAS && <Cortina />}
     {FIESTAS && <Nieve />}
     <style>{`
 .tr-nieve{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
@@ -706,7 +724,7 @@ const Shell = ({ children }) => (
 @keyframes tr-cae{0%{transform:translate3d(0,-12px,0)}50%{transform:translate3d(14px,50vh,0)}100%{transform:translate3d(-8px,105vh,0)}}
 .tr-luz{box-shadow:0 0 10px currentColor;animation:tr-brilla 1.4s ease-in-out infinite alternate}
 @keyframes tr-brilla{from{opacity:.45;filter:brightness(.8)}to{opacity:1;filter:brightness(1.25)}}
-@media (prefers-reduced-motion:reduce){.tr-nieve{display:none}.tr-luz{animation:none}}
+.tr-cortina{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.9;-webkit-mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.75) 45%,rgba(0,0,0,.25) 100%);mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.75) 45%,rgba(0,0,0,.25) 100%)}\n.tr-titila{animation:tr-titila 2.2s ease-in-out infinite alternate}.tr-t1{animation-delay:-.75s}.tr-t2{animation-delay:-1.5s}\n@keyframes tr-titila{from{opacity:.55}to{opacity:1}}\n@media (prefers-reduced-motion:reduce){.tr-nieve{display:none}.tr-titila{animation:none}}
 .tr-grilla{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .tr-beneficios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
 @media (max-width:640px){.tr-beneficios{display:flex;overflow-x:auto;margin:0 -16px 14px;padding:0 16px 4px;scrollbar-width:none}.tr-beneficios>div{min-width:230px}

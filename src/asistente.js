@@ -345,6 +345,8 @@ async function conversaciones({ desde, hasta, texto = '' }) {
       nombre: cli?.nombre || '(sin nombre)', telefono: '+' + tel, origen: cli?.origen || null,
       primer_mensaje: horaAR(delCliente[0].created_at), ultimo_mensaje: horaAR(delCliente[delCliente.length - 1].created_at),
       mensajes_del_cliente: delCliente.length,
+      // Quién habló último: si es 'bot', el bot ya le respondió y el cliente no volvió a escribir.
+      ultimo_en_hablar: ms[ms.length - 1].rol === 'user' ? 'cliente (sin respuesta)' : 'bot (le respondió; el cliente no volvió a escribir)',
       lo_que_escribio: delCliente.slice(-6).map((m) => String(m.contenido).slice(0, 160)),
       compro: compras.length ? compras.map((p) => `${p.producto} $${Number(p.monto)} (${p.estado})`) : 'no',
       bot_pidio_ayuda: pidioAyuda.length ? pidioAyuda : 'no',

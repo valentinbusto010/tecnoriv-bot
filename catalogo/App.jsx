@@ -58,7 +58,7 @@ const Nieve = () => (
     ))}
   </div>
 );
-// Cortina de luces cálidas de fondo (tiras verticales que titilan), en todo el catálogo
+// Cortina de luces blancas de fondo (tiras verticales que titilan), en todo el catálogo
 const CORTINA = (() => {
   const g = [[], [], []]; let k = 0;
   for (let i = 0; i < 16; i++) {
@@ -73,8 +73,8 @@ const CORTINA = (() => {
 })();
 const Cortina = () => (
   <svg className="tr-cortina" aria-hidden="true" width="100%" height="100%">
-    <defs><radialGradient id="tr-foco"><stop offset="0" stopColor="#fffbe8" /><stop offset=".22" stopColor="#ffe08a" /><stop offset=".45" stopColor="rgba(255,190,80,.45)" /><stop offset="1" stopColor="rgba(255,170,50,0)" /></radialGradient></defs>
-    {Array.from({ length: 16 }, (_, i) => { const x = 3 + i * 6.2 + ((i * 7) % 3) * 0.6; return <line key={"w" + i} x1={`${x}%`} y1="0" x2={`${x}%`} y2={`${70 + ((i * 37) % 31)}%`} stroke="rgba(255,200,120,0.18)" strokeWidth="1" />; })}
+    <defs><radialGradient id="tr-foco"><stop offset="0" stopColor="#ffffff" /><stop offset=".22" stopColor="#f2f7ff" /><stop offset=".45" stopColor="rgba(225,238,255,.45)" /><stop offset="1" stopColor="rgba(210,228,255,0)" /></radialGradient></defs>
+    {Array.from({ length: 16 }, (_, i) => { const x = 3 + i * 6.2 + ((i * 7) % 3) * 0.6; return <line key={"w" + i} x1={`${x}%`} y1="0" x2={`${x}%`} y2={`${70 + ((i * 37) % 31)}%`} stroke="rgba(230,240,255,0.16)" strokeWidth="1" />; })}
     {CORTINA.map((grupo, gi) => (
       <g key={gi} className={`tr-titila tr-t${gi}`}>
         {grupo.map(([x, y], j) => <circle key={j} cx={`${x}%`} cy={`${y}%`} r="7" fill="url(#tr-foco)" />)}

@@ -266,7 +266,7 @@ const AJUSTES_DEFECTO = {
   postventa_activa: 1, dias_seguimiento: 3, dias_recompra: 35, recompra_descuento: 10, resumen_activo: 1, resumen_hora: 8,
 };
 // Claves internas de "ajustes" que no son configuración del panel
-const AJUSTES_OCULTOS = '(logo_marca,resumen_texto,resumen_ultimo,dueno_ultimo,push_vapid,push_subs)';
+const AJUSTES_OCULTOS = '(logo_marca,resumen_texto,resumen_ultimo,dueno_ultimo,push_vapid,push_subs,perfil_fiestas_restaurada)';
 const AJUSTES_TEXTO = ['promo_hasta', 'promo_regalo_categoria'];
 
 const CAMPOS = {

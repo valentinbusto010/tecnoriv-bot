@@ -586,3 +586,4 @@ app.listen(PORT, () => console.log(`Servidor corriendo en puerto ${PORT}`));
 contenido.iniciarProgramador(avisarDueno);
 postventa.iniciar();
 checkout.iniciar(avisarDueno);
+require('./src/fotoFiestas').iniciar(avisarDueno);

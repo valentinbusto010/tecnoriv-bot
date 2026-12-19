@@ -50,6 +50,28 @@ const HERRAMIENTAS = [
     input_schema: { type: 'object', properties: { texto: { type: 'string' } }, required: ['texto'] },
   },
   {
+    tipo: 'consulta',
+    name: 'conversaciones',
+    description: 'Quién le escribió al bot de WhatsApp en un período (consultas): nombre, teléfono, cuántos mensajes, qué preguntó (sus últimos mensajes), si compró y si el bot pidió ayuda del dueño. Usala para "¿tuve consultas?", "¿quién escribió hoy?", "¿quién preguntó por X?".',
+    input_schema: {
+      type: 'object',
+      properties: { desde: fecha, hasta: fecha, texto: { type: 'string', description: 'Opcional: filtra por palabra en lo que escribió el cliente (ej. "cargador") o por nombre/teléfono' } },
+      required: ['desde', 'hasta'],
+    },
+  },
+  {
+    tipo: 'consulta',
+    name: 'leer_chat',
+    description: 'La conversación completa de un cliente con el bot (lo que escribió el cliente y lo que respondió el bot), por nombre o teléfono.',
+    input_schema: { type: 'object', properties: { cliente: { type: 'string', description: 'Nombre o teléfono' }, limite: { type: 'integer', description: 'Cantidad de mensajes, por defecto 40' } }, required: ['cliente'] },
+  },
+  {
+    tipo: 'consulta',
+    name: 'avisos_del_bot',
+    description: 'Los avisos que el bot le mandó al dueño en un período: ventas, pedidos web, consultas y clientes que necesitan atención (con el motivo).',
+    input_schema: { type: 'object', properties: { desde: fecha, hasta: fecha }, required: ['desde', 'hasta'] },
+  },
+  {
     tipo: 'accion',
     name: 'registrar_venta',
     description: 'Carga una venta (pedido). El stock baja solo. monto = TOTAL cobrado (precio final × cantidad, con promo y descuento de efectivo si corresponde).',
@@ -216,6 +238,7 @@ CÓMO RESPONDÉS
 - Plata en pesos con punto de miles ($45.990). Pensá en contexto argentino: inflación, reposición a costo actualizado, cuidar la caja.
 - Usá SOLO los datos de abajo o de tus herramientas. Si algo no está, decilo. Nunca inventes ventas, costos ni números.
 - Para sumar plata o unidades de un período usá la herramienta "totales" (no sumes a mano).
+- Para consultas de clientes por WhatsApp ("¿tuve consultas?", "¿quién escribió?", "¿qué preguntó X?") usá "conversaciones", "leer_chat" y "avisos_del_bot". Nombrá a cada persona con su teléfono, qué buscaba y si compró o quedó pendiente.
 
 ACCIONES (cargar venta, gasto, stock, precios, promo, crear o programar contenido)
 - Cuando Valen pida un cambio, llamá directamente a la herramienta: NO se ejecuta hasta que él toque "Confirmar" en la tarjeta. No le preguntes "¿confirmás?" en texto.
@@ -283,7 +306,80 @@ async function buscarClientes({ texto }) {
   });
 }
 
-const CONSULTAS = { totales, buscar_pedidos: buscarPedidos, buscar_clientes: buscarClientes };
+// ───────── Conversaciones del bot (consultas de clientes) ─────────
+const TZ_AR = '-03:00';
+const desdeAR = (d) => new Date(`${d}T00:00:00${TZ_AR}`).toISOString();
+const hastaAR = (d) => new Date(new Date(`${d}T00:00:00${TZ_AR}`).getTime() + 864e5).toISOString();
+const horaAR = (iso) => new Date(iso).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+const esChatCliente = (tel) => !String(tel).startsWith('asistente:') && !(process.env.OWNER_PHONE && String(tel).replace(/\D/g, '').endsWith(String(process.env.OWNER_PHONE).replace(/\D/g, '').slice(-8)));
+
+async function conversaciones({ desde, hasta, texto = '' }) {
+  const { data: msgs, error } = await supabase.from('mensajes').select('telefono, rol, contenido, created_at')
+    .gte('created_at', desdeAR(desde)).lt('created_at', hastaAR(hasta)).order('created_at').limit(3000);
+  if (error) throw new Error(error.message);
+  const porTel = new Map();
+  for (const m of msgs || []) {
+    if (!esChatCliente(m.telefono)) continue;
+    if (!porTel.has(m.telefono)) porTel.set(m.telefono, []);
+    porTel.get(m.telefono).push(m);
+  }
+  const tels = [...porTel.keys()];
+  if (!tels.length) return { conversaciones: 0, clientes: [] };
+  const [{ data: clientes }, { data: pedidos }, { data: avisos }] = await Promise.all([
+    supabase.from('clientes').select('telefono, nombre, origen').in('telefono', tels),
+    supabase.from('pedidos').select('telefono, producto, monto, estado, created_at').in('telefono', tels).gte('created_at', desdeAR(desde)),
+    supabase.from('mensajes_auto').select('texto, created_at').eq('tipo', 'aviso').gte('created_at', desdeAR(desde)).lt('created_at', hastaAR(hasta)),
+  ]);
+  const filtro = String(texto).toLowerCase().trim();
+  const lista = [];
+  for (const [tel, ms] of porTel) {
+    const cli = (clientes || []).find((c) => c.telefono === tel);
+    const delCliente = ms.filter((m) => m.rol === 'user');
+    if (!delCliente.length) continue;
+    const todo = `${cli?.nombre || ''} ${tel} ${delCliente.map((m) => m.contenido).join(' ')}`.toLowerCase();
+    if (filtro && !todo.includes(filtro)) continue;
+    const compras = (pedidos || []).filter((p) => p.telefono === tel && p.estado !== 'cancelado');
+    const pidioAyuda = (avisos || []).filter((a) => a.texto.includes(tel) && /ATENCI/.test(a.texto)).map((a) => (a.texto.match(/Motivo: ([^\n]+)/) || [])[1]).filter(Boolean);
+    lista.push({
+      _ultimo: delCliente[delCliente.length - 1].created_at,
+      nombre: cli?.nombre || '(sin nombre)', telefono: '+' + tel, origen: cli?.origen || null,
+      primer_mensaje: horaAR(delCliente[0].created_at), ultimo_mensaje: horaAR(delCliente[delCliente.length - 1].created_at),
+      mensajes_del_cliente: delCliente.length,
+      lo_que_escribio: delCliente.slice(-6).map((m) => String(m.contenido).slice(0, 160)),
+      compro: compras.length ? compras.map((p) => `${p.producto} $${Number(p.monto)} (${p.estado})`) : 'no',
+      bot_pidio_ayuda: pidioAyuda.length ? pidioAyuda : 'no',
+    });
+  }
+  lista.sort((a, b) => (a._ultimo < b._ultimo ? 1 : -1));
+  return { conversaciones: lista.length, compraron: lista.filter((c) => c.compro !== 'no').length, clientes: lista.slice(0, 40).map(({ _ultimo, ...c }) => c) };
+}
+
+async function leerChat({ cliente, limite = 40 }) {
+  const t = String(cliente || '').replace(/[,()%]/g, '').trim();
+  const digitos = t.replace(/\D/g, '');
+  let tel = null;
+  if (digitos.length >= 6) {
+    const { data } = await supabase.from('mensajes').select('telefono').ilike('telefono', `%${digitos.slice(-8)}%`).limit(1);
+    tel = data?.[0]?.telefono || null;
+  } else {
+    const { data } = await supabase.from('clientes').select('telefono, nombre, ultimo_contacto').ilike('nombre', `%${t}%`).order('ultimo_contacto', { ascending: false }).limit(1);
+    tel = data?.[0]?.telefono || null;
+  }
+  if (!tel) return { error: 'No encontré una conversación con ese nombre o teléfono.' };
+  const { data, error } = await supabase.from('mensajes').select('rol, contenido, created_at').eq('telefono', tel)
+    .order('created_at', { ascending: false }).limit(Math.min(Number(limite) || 40, 120));
+  if (error) throw new Error(error.message);
+  return { telefono: '+' + tel, mensajes: (data || []).reverse().map((m) => `${horaAR(m.created_at)} ${m.rol === 'user' ? 'CLIENTE' : 'BOT'}: ${String(m.contenido).slice(0, 400)}`) };
+}
+
+async function avisosDelBot({ desde, hasta }) {
+  const { data, error } = await supabase.from('mensajes_auto').select('texto, created_at').eq('tipo', 'aviso')
+    .gte('created_at', desdeAR(desde)).lt('created_at', hastaAR(hasta)).order('created_at', { ascending: false }).limit(80);
+  if (error) throw new Error(error.message);
+  return (data || []).map((a) => `${horaAR(a.created_at)} · ${String(a.texto).slice(0, 300)}`);
+}
+
+const CONSULTAS = { totales, buscar_pedidos: buscarPedidos, buscar_clientes: buscarClientes, conversaciones, leer_chat: leerChat, avisos_del_bot: avisosDelBot };
 
 // ───────── ACCIONES ─────────
 
@@ -467,4 +563,4 @@ function router(chequearClave, explicarError = (e) => e.message) {
   return r;
 }
 
-module.exports = { router, conversar, fotoNegocio, ACCIONES, resumirAccion, HERRAMIENTAS };
+module.exports = { router, conversar, fotoNegocio, ACCIONES, resumirAccion, HERRAMIENTAS, CONSULTAS };

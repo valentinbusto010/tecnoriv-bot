@@ -547,6 +547,33 @@ export default function App() {
             </div>
           );
         })}
+        {FIESTAS && (() => {
+          const regalos = productos.filter(x => x.estado !== "agotado" && x.precio > 0 && x.precio < 20000)
+            .sort((a, b) => (ES_REGALO(b) - ES_REGALO(a)) || (b.precio - a.precio)).slice(0, 10);
+          if (!regalos.length) return null;
+          return (
+            <div style={{ marginBottom: "16px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", margin: "0 2px 8px" }}>
+                <div style={{ fontWeight: 800, fontSize: "17px" }}>🎁 Regalos por menos de <span style={{ color: "#ffd166" }}>$20.000</span></div>
+                <span style={{ color: "#6b7280", fontSize: "12px" }}>deslizá →</span>
+              </div>
+              <div style={{ display: "flex", gap: "10px", overflowX: "auto", margin: "0 -16px", padding: "2px 16px 6px", scrollSnapType: "x mandatory", scrollPaddingLeft: "16px" }}>
+                {regalos.map(x => {
+                  const n = carrito[String(x.id)] || 0;
+                  return (
+                    <div key={x.id} style={{ ...card, flex: "0 0 150px", padding: "8px", display: "flex", flexDirection: "column", gap: "6px", scrollSnapAlign: "start", borderColor: "rgba(255,209,102,0.25)" }}>
+                      <button onClick={() => setAbierto(x.id)} style={{ all: "unset", cursor: "pointer", display: "block" }}><Foto p={x} /></button>
+                      <button onClick={() => setAbierto(x.id)} style={{ all: "unset", cursor: "pointer", fontSize: "12px", fontWeight: 700, lineHeight: 1.3, minHeight: "31px", padding: "0 2px", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{x.nombre}</button>
+                      <div style={{ fontWeight: 800, fontSize: "16px", padding: "0 2px", marginTop: "auto" }}>{fmt(x.precio)}</div>
+                      {n ? <div style={{ display: "flex", justifyContent: "center" }}><Cantidad n={n} onMas={() => poner(x.id, n + 1)} onMenos={() => poner(x.id, n - 1)} /></div>
+                        : <Btn onClick={() => poner(x.id, 1)} style={{ padding: "8px", fontSize: "12px", background: "#B91C1C" }}>Regalar 🎁</Btn>}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
         <div className="tr-beneficios">
           {[["camion", "Envío gratis", "Dentro de Río Cuarto"], ["escudo", negocio.garantia, "En todos los productos"], ["tarjeta", negocio.descuento_efectivo ? (negocio.descuento_efectivo_max > negocio.descuento_efectivo ? `Hasta ${negocio.descuento_efectivo_max}% OFF en efectivo` : `${negocio.descuento_efectivo}% OFF en efectivo`) : "Todos los medios de pago", negocio.descuento_efectivo ? "También transferencia, MP y tarjetas" : "Efectivo, transferencia, MP y tarjetas"]].map(([ic, t, s]) => (
             <div key={t} style={{ ...card, padding: "12px 14px", display: "flex", gap: "12px", alignItems: "center", flexShrink: 0 }}>

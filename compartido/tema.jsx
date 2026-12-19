@@ -112,7 +112,8 @@ const CSS_MARCA = `
 
 export const Marca3D = ({ alto }) => {
   // Espesor: capas apiladas entre el frente y el dorso; se ven cuando el cartel gira de costado.
-  const canto = [...Array(GROSOR - 1)].map((_, i) => <div key={i} className="canto" style={{ transform: `translateZ(${GROSOR / 2 - 1 - i}px)` }} />);
+  // Cada 2 px alcanza para que se vea sólido y es la mitad de capas para el celu.
+  const canto = [...Array(Math.ceil((GROSOR - 1) / 2))].map((_, i) => <div key={i} className="canto" style={{ transform: `translateZ(${GROSOR / 2 - 1 - i * 2}px)` }} />);
   return (
     <div className="tr-marca" style={alto ? { height: alto } : undefined} aria-label="TECNO riv">
       <style>{CSS_MARCA}</style>

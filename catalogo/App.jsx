@@ -51,36 +51,35 @@ const Etiqueta = ({ color, children }) => (
 const FIESTAS = (() => { const d = new Date(); return (d.getMonth() === 11) || (d.getMonth() === 0 && d.getDate() <= 6); })();
 const ES_REGALO = (p) => FIESTAS && p.estado !== "agotado" && /wearables|audio/i.test(p.categoria || "");
 // Nieve suave: copos CSS, sin bloquear toques; no se muestra si el celu pide "reducir movimiento".
+// Nieve liviana: copos sin blur ni sombra, solo se mueven con transform (lo hace la GPU, no traba)
 const Nieve = () => (
   <div className="tr-nieve" aria-hidden="true">
-    {Array.from({ length: 48 }, (_, i) => (
-      <span key={i} style={{ left: `${(i * 37 + (i >> 3) * 5) % 100}%`, animationDuration: `${8 + (i % 7) * 1.5}s`, animationDelay: `${-(i * 1.1) % 16}s`, opacity: 0.45 + (i % 5) * 0.11, width: 3 + (i % 4) * 1.7, height: 3 + (i % 4) * 1.7 }} />
+    {Array.from({ length: 36 }, (_, i) => (
+      <span key={i} style={{ left: `${(i * 37 + (i >> 3) * 5) % 100}%`, animationDuration: `${8 + (i % 7) * 1.5}s`, animationDelay: `${-(i * 1.1) % 16}s`, opacity: 0.5 + (i % 5) * 0.1, width: 4 + (i % 4) * 2, height: 4 + (i % 4) * 2 }} />
     ))}
   </div>
 );
-// Cortina de luces blancas de fondo (tiras verticales que titilan), en todo el catálogo
+// Cortina de luces blancas de fondo: se dibuja UNA vez como imagen (3 capas) y solo se anima la opacidad de cada capa.
 const CORTINA = (() => {
-  const g = [[], [], []]; let k = 0;
+  const g = [[], [], []], hilos = []; let k = 0;
   for (let i = 0; i < 16; i++) {
     const x = 3 + i * 6.2 + ((i * 7) % 3) * 0.6;
     const largo = 70 + ((i * 37) % 31);
+    hilos.push(`<line x1="${x}%" y1="0" x2="${x}%" y2="${largo}%" stroke="rgba(230,240,255,0.14)" stroke-width="1"/>`);
     for (let y = 1.5 + (i % 3) * 0.9; y < largo; y += 3.1 + ((i + y) % 2) * 0.5) {
       const dx = Math.sin((y + i * 11) / 6) * 0.5;
-      g[k++ % 3].push([x + dx, y]);
+      g[k++ % 3].push(`<circle cx="${(x + dx).toFixed(2)}%" cy="${y.toFixed(2)}%" r="7" fill="url(#f)" opacity="${(1 - y / 140).toFixed(2)}"/>`);
     }
   }
-  return g;
+  const defs = '<defs><radialGradient id="f"><stop offset="0" stop-color="#fff"/><stop offset=".22" stop-color="#f2f7ff"/><stop offset=".45" stop-color="rgba(225,238,255,.45)"/><stop offset="1" stop-color="rgba(210,228,255,0)"/></radialGradient></defs>';
+  const url = (cuerpo) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">${defs}${cuerpo}</svg>`)}")`;
+  return { hilos: url(hilos.join("")), capas: g.map((c) => url(c.join(""))) };
 })();
 const Cortina = () => (
-  <svg className="tr-cortina" aria-hidden="true" width="100%" height="100%">
-    <defs><radialGradient id="tr-foco"><stop offset="0" stopColor="#ffffff" /><stop offset=".22" stopColor="#f2f7ff" /><stop offset=".45" stopColor="rgba(225,238,255,.45)" /><stop offset="1" stopColor="rgba(210,228,255,0)" /></radialGradient></defs>
-    {Array.from({ length: 16 }, (_, i) => { const x = 3 + i * 6.2 + ((i * 7) % 3) * 0.6; return <line key={"w" + i} x1={`${x}%`} y1="0" x2={`${x}%`} y2={`${70 + ((i * 37) % 31)}%`} stroke="rgba(230,240,255,0.16)" strokeWidth="1" />; })}
-    {CORTINA.map((grupo, gi) => (
-      <g key={gi} className={`tr-titila tr-t${gi}`}>
-        {grupo.map(([x, y], j) => <circle key={j} cx={`${x}%`} cy={`${y}%`} r="7" fill="url(#tr-foco)" />)}
-      </g>
-    ))}
-  </svg>
+  <div className="tr-cortina" aria-hidden="true">
+    <div style={{ backgroundImage: CORTINA.hilos }} />
+    {CORTINA.capas.map((bg, i) => <div key={i} className={`tr-titila tr-t${i}`} style={{ backgroundImage: bg }} />)}
+  </div>
 );
 
 const Foto = ({ p, alto }) => (
@@ -713,18 +712,23 @@ const Hoja = ({ children, onClose, titulo }) => (
   </div>
 );
 
+// La decoración de fiestas aparece 1,5 s después de abrir, así no compite con la carga de productos.
+const Decoracion = () => {
+  const [ver, setVer] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setVer(true), 1500); return () => clearTimeout(t); }, []);
+  return ver ? <><Cortina /><Nieve /></> : null;
+};
 const Shell = ({ children }) => (
   <div style={{ minHeight: "100vh", background: "#05070d", fontFamily: "'Space Grotesk', 'Inter', system-ui, sans-serif", color: "#fff", display: "flex", flexDirection: "column", position: "relative", isolation: "isolate" }}>
     <Fondo />
-    {FIESTAS && <Cortina />}
-    {FIESTAS && <Nieve />}
+    {FIESTAS && <Decoracion />}
     <style>{`
-.tr-nieve{position:fixed;inset:0;pointer-events:none;z-index:45;overflow:hidden}
-.tr-nieve span{position:absolute;top:-12px;border-radius:50%;background:#fff;filter:blur(.4px);box-shadow:0 0 6px rgba(255,255,255,.6);animation-name:tr-cae;animation-timing-function:linear;animation-iteration-count:infinite}
+.tr-nieve{position:fixed;inset:0;pointer-events:none;z-index:45;overflow:hidden;contain:strict}
+.tr-nieve span{position:absolute;top:-12px;border-radius:50%;background:radial-gradient(circle,#fff 0 35%,rgba(255,255,255,.35) 60%,rgba(255,255,255,0) 72%);will-change:transform;animation-name:tr-cae;animation-timing-function:linear;animation-iteration-count:infinite}
 @keyframes tr-cae{0%{transform:translate3d(0,-12px,0)}50%{transform:translate3d(14px,50vh,0)}100%{transform:translate3d(-8px,105vh,0)}}
 .tr-luz{box-shadow:0 0 10px currentColor;animation:tr-brilla 1.4s ease-in-out infinite alternate}
 @keyframes tr-brilla{from{opacity:.45;filter:brightness(.8)}to{opacity:1;filter:brightness(1.25)}}
-.tr-cortina{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.9;-webkit-mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.75) 45%,rgba(0,0,0,.25) 100%);mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.75) 45%,rgba(0,0,0,.25) 100%)}\n.tr-titila{animation:tr-titila 2.2s ease-in-out infinite alternate}.tr-t1{animation-delay:-.75s}.tr-t2{animation-delay:-1.5s}\n@keyframes tr-titila{from{opacity:.55}to{opacity:1}}\n@media (prefers-reduced-motion:reduce){.tr-nieve{display:none}.tr-titila{animation:none}}
+.tr-cortina{position:fixed;inset:0;pointer-events:none;z-index:0;contain:strict}.tr-cortina>div{position:absolute;inset:0;background-size:100% 100%;background-repeat:no-repeat}\n.tr-titila{will-change:opacity;animation:tr-titila 2.2s ease-in-out infinite alternate}.tr-t1{animation-delay:-.75s}.tr-t2{animation-delay:-1.5s}\n@keyframes tr-titila{from{opacity:.55}to{opacity:1}}\n@media (prefers-reduced-motion:reduce){.tr-nieve{display:none}.tr-titila{animation:none}}
 .tr-grilla{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .tr-beneficios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
 @media (max-width:640px){.tr-beneficios{display:flex;overflow-x:auto;margin:0 -16px 14px;padding:0 16px 4px;scrollbar-width:none}.tr-beneficios>div{min-width:230px}

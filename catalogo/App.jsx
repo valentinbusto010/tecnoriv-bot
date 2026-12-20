@@ -556,6 +556,23 @@ export default function App() {
         </div>
 
         {/* Beneficios */}
+        {(datos?.combos || []).map(c => {
+          const ps = c.ids.map(id => productos.find(p => p.id === id)).filter(Boolean);
+          const separado = ps.reduce((a, p) => a + p.precio, 0);
+          const n = juegosCombo(c);
+          return (
+            <div key={c.nombre} style={{ ...card, padding: "12px", marginBottom: "14px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", borderColor: "rgba(52,211,153,0.35)", background: "rgba(16,185,129,0.08)" }}>
+              {c.imagen && <img src={c.imagen} alt="" loading="lazy" decoding="async" style={{ width: 72, height: 72, borderRadius: 12, objectFit: "cover", flexShrink: 0 }} />}
+              <div style={{ flex: 1, minWidth: "170px" }}>
+                <div style={{ color: "#34d399", fontSize: "12px", fontWeight: 800, letterSpacing: "0.04em" }}>🔥 COMBO</div>
+                <div style={{ fontWeight: 700, fontSize: "15px", marginTop: "2px" }}>{c.nombre.replace(/^combo\s+/i, "").replace(/^./, x => x.toUpperCase())}</div>
+                <div style={{ marginTop: "4px" }}><span style={{ fontSize: "20px", fontWeight: 800 }}>{fmt(c.precio)}</span>{separado > c.precio && <span style={{ color: "#6b7280", textDecoration: "line-through", marginLeft: "8px", fontSize: "13px" }}>{fmt(separado)}</span>}</div>
+              </div>
+              {n ? <Cantidad n={n} onMas={() => cambiarCombo(c, 1)} onMenos={() => cambiarCombo(c, -1)} />
+                : <button onClick={() => cambiarCombo(c, 1)} style={{ all: "unset", cursor: "pointer", background: "#10b981", color: "#fff", fontWeight: 700, fontSize: "14px", padding: "10px 16px", borderRadius: "12px" }}>Agregar combo</button>}
+            </div>
+          );
+        })}
         {FIESTAS && (() => {
           const regalos = productos.filter(x => x.estado !== "agotado" && x.precio > 0 && x.precio < 20000)
             .sort((a, b) => (ES_REGALO(b) - ES_REGALO(a)) || (b.precio - a.precio)).slice(0, 10);

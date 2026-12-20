@@ -742,7 +742,7 @@ const IDEAS_EDITAR = [
 function ResultadoIA({ im, productos, onEditar, onCambio }) {
   const [pid, setPid] = useState(im.producto_id || "");
   const [msg, setMsg] = useState("");
-  const conFoto = productos.filter(p => p.activo !== false);
+  const conFoto = productos.filter(p => p.activo !== false && p.id > 0);
   const aGaleria = async () => {
     if (!pid) return setMsg("Elegí el producto");
     try { await api(`/ia/historial/${im.id}/galeria`, "POST", { producto_id: Number(pid) }); setMsg("✓ Agregada a la galería del producto"); onCambio?.(); }
@@ -881,7 +881,7 @@ function EstudioIA({ datos }) {
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "14px" }}>
               <select value={pid} onChange={e => setPid(e.target.value)} style={{ ...fieldSt, flex: 1, minWidth: "160px", padding: "8px 10px", fontSize: "13px" }}>
                 <option value="">Producto…</option>
-                {productos.filter(p => p.activo !== false).map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                {productos.filter(p => p.activo !== false && p.id > 0).map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
               </select>
               <button onClick={() => pid ? setEligiendo(true) : setError("Elegí primero el producto")} style={chipSt(false)}>📷 De la galería</button>
               <label style={{ ...chipSt(false), cursor: "pointer" }}>⬆ Subir<input type="file" accept="image/*,.heic,.heif" onChange={subirBase} style={{ display: "none" }} /></label>

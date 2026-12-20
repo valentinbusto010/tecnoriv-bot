@@ -175,13 +175,33 @@ function iniciarProgramador(avisarDueno) {
 // ───────── API ─────────
 
 // Crea una pieza nueva: { formato, plantilla, tema, producto_ids, programado_para? }. Devuelve el id.
+// Combos (negocio.combos) como productos "virtuales" para el estudio: id negativo (-1, -2…), foto del combo y precio del combo.
+const BASE_URL = (process.env.RENDER_EXTERNAL_URL || 'https://tecnoriv-bot.onrender.com').replace(/\/$/, '');
+function conCombos(productos) {
+  if (!productos) return productos;
+  const combos = (require('./negocio').combos || []).map((c, i) => {
+    const ps = c.ids.map((id) => productos.find((p) => p.id === id));
+    if (ps.some((p) => !p)) return null;
+    const separado = ps.reduce((a, p) => a + Number(p.precio || 0), 0);
+    const nombre = c.nombre.replace(/^combo\s+/i, '');
+    return {
+      id: -(i + 1), nombre: `Combo ${nombre}`, categoria: 'Combos', precio: c.precio,
+      stock: Math.min(...ps.map((p) => Number(p.stock) || 0)), activo: true,
+      imagen_url: c.imagen ? (/^https?:/.test(c.imagen) ? c.imagen : BASE_URL + c.imagen) : ps[0].imagen_url,
+      descripcion: `Combo: ${ps.map((p) => p.nombre).join(' + ')}. Precio combo $${c.precio.toLocaleString('es-AR')} (por separado $${separado.toLocaleString('es-AR')}, ahorrás $${(separado - c.precio).toLocaleString('es-AR')}). Mismo precio con cualquier medio de pago.`,
+    };
+  }).filter(Boolean);
+  return [...combos, ...productos];
+}
+
 async function crearPieza(body) {
   const malo = (m) => Object.assign(new Error(m), { status: 400 });
   const { formato, plantilla = 'libre', tema = '', programado_para = null } = body;
   if (!FORMATOS.includes(formato)) throw malo('Formato inválido');
   const ids = (body.producto_ids || []).map(Number).filter(Boolean).slice(0, 8);
-  const [{ data: productos, error }, promo] = await Promise.all([supabase.from('productos').select('*'), promoVigente()]);
+  const [{ data: prods, error }, promo] = await Promise.all([supabase.from('productos').select('*'), promoVigente()]);
   if (error) throw error;
+  const productos = conCombos(prods);
   const elegidos = ids.map((id) => productos.find((p) => p.id === id)).filter(Boolean);
   const estudio = require('./estudio');
   let fila, imagenes;
@@ -229,7 +249,7 @@ function router(chequearClave, explicarError = (e) => e.message) {
     ]);
     if (productos.error) return res.status(500).json({ error: productos.error.message });
     res.json({
-      productos: productos.data,
+      productos: conCombos(productos.data),
       piezas: piezas.error ? [] : piezas.data,
       faltaTabla: piezas.error ? avisoTabla(piezas.error) : null,
       promo,
@@ -314,7 +334,8 @@ function router(chequearClave, explicarError = (e) => e.message) {
       const { data: pieza, error } = await supabase.from('piezas').select('*').eq('id', req.params.id).single();
       if (error) return res.status(404).json({ error: 'No existe esa pieza' });
       if (pieza.formato === 'marketplace') return res.status(400).json({ error: 'Para Marketplace creá una nueva' });
-      const [{ data: productos }, promo] = await Promise.all([supabase.from('productos').select('*'), promoVigente()]);
+      const [{ data: prods }, promo] = await Promise.all([supabase.from('productos').select('*'), promoVigente()]);
+      const productos = conCombos(prods);
       const estudio = require('./estudio');
       const elegidos = productos.filter((p) => (pieza.producto_ids || []).map(Number).includes(p.id));
       const slides = estudio.normalizarSlides(req.body.slides || pieza.guion?.slides, pieza.formato, elegidos);
@@ -370,13 +391,13 @@ function router(chequearClave, explicarError = (e) => e.message) {
   // Plan de la semana con IA (7 ideas listas para crear)
   r.post('/plan', async (req, res) => {
     try {
-      const [{ data: productos }, promo, { data: ultimas }] = await Promise.all([
+      const [{ data: prods }, promo, { data: ultimas }] = await Promise.all([
         supabase.from('productos').select('*'),
         promoVigente(),
         supabase.from('piezas').select('titulo').order('created_at', { ascending: false }).limit(12),
       ]);
       const { planSemanal } = require('./estudio');
-      res.json(await planSemanal({ productos, promo, publicadas: (ultimas || []).map((u) => u.titulo), desde: hoyAR() }));
+      res.json(await planSemanal({ productos: conCombos(prods), promo, publicadas: (ultimas || []).map((u) => u.titulo), desde: hoyAR() }));
     } catch (e) { fallar(res, e); }
   });
 

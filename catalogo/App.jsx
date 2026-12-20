@@ -632,14 +632,18 @@ export default function App() {
                 return (
                   <div key={x.id} className="tr-lift" style={{ ...card, padding: "8px", display: "flex", flexDirection: "column", gap: "8px", borderColor: "rgba(52,211,153,0.45)" }}>
                     <div style={{ position: "relative", aspectRatio: "1", borderRadius: "14px", overflow: "hidden", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "2px", background: "#0b1220" }}>
-                      {x.ps.map(p => <img key={p.id} src={p.imagen_chica || p.imagen} alt={p.nombre} loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />)}
-                      <span style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%,-50%)", width: 30, height: 30, borderRadius: "50%", background: "#10b981", color: "#fff", fontWeight: 800, fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 14px rgba(0,0,0,.45)" }}>+</span>
+                      {x.combo.imagen
+                        ? <img src={x.combo.imagen} alt={x.nombre} loading="lazy" decoding="async" style={{ gridColumn: "1 / -1", width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                        : <>
+                            {x.ps.map(p => <img key={p.id} src={p.imagen_chica || p.imagen} alt={p.nombre} loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />)}
+                            <span style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%,-50%)", width: 30, height: 30, borderRadius: "50%", background: "#10b981", color: "#fff", fontWeight: 800, fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 14px rgba(0,0,0,.45)" }}>+</span>
+                          </>}
                       <div style={{ position: "absolute", top: 8, left: 8 }}><Etiqueta color="#059669">🔥 COMBO</Etiqueta></div>
                     </div>
                     <div style={{ fontSize: "13px", fontWeight: 700, lineHeight: 1.3, minHeight: "34px", padding: "0 4px" }}>{x.nombre}</div>
                     <div style={{ padding: "0 4px", marginTop: "auto" }}>
-                      <div style={{ fontSize: "20px", fontWeight: 800 }}>{fmt(x.precio)}</div>
-                      {x.separado > x.precio && <div style={{ fontSize: "12px", color: "#6b7280" }}><span style={{ textDecoration: "line-through" }}>{fmt(x.separado)}</span> <span style={{ color: "#34d399", fontWeight: 700 }}>Ahorrás {fmt(x.separado - x.precio)}</span></div>}
+                      {x.separado > x.precio && <div style={{ color: "#34d399", fontSize: "12px", fontWeight: 800 }}>Ahorrás {fmt(x.separado - x.precio)}</div>}
+                      <Precio p={{ precio: x.precio, precio_anterior: x.separado > x.precio ? x.separado : null, desc_efectivo: 0 }} cuotas={datos?.cuotas_tarjeta} />
                     </div>
                     {n ? <div style={{ display: "flex", justifyContent: "center" }}><Cantidad n={n} onMas={() => cambiarCombo(x.combo, 1)} onMenos={() => cambiarCombo(x.combo, -1)} /></div>
                       : <Btn onClick={() => cambiarCombo(x.combo, 1)} style={{ padding: "9px", fontSize: "13px", background: "#10b981" }}>Agregar combo</Btn>}

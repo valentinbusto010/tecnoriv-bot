@@ -50,15 +50,6 @@ const Etiqueta = ({ color, children }) => (
 // ─── FIESTAS: decoración automática del 1/12 al 6/1 (después se apaga sola) ───
 const FIESTAS = (() => { const d = new Date(); return (d.getMonth() === 11) || (d.getMonth() === 0 && d.getDate() <= 6); })();
 const ES_REGALO = (p) => FIESTAS && p.estado !== "agotado" && /wearables|audio/i.test(p.categoria || "");
-// Nieve suave: copos CSS, sin bloquear toques; no se muestra si el celu pide "reducir movimiento".
-// Nieve liviana: copos sin blur ni sombra, solo se mueven con transform (lo hace la GPU, no traba)
-const Nieve = () => (
-  <div className="tr-nieve" aria-hidden="true">
-    {Array.from({ length: 36 }, (_, i) => (
-      <span key={i} style={{ left: `${(i * 37 + (i >> 3) * 5) % 100}%`, animationDuration: `${8 + (i % 7) * 1.5}s`, animationDelay: `${-(i * 1.1) % 16}s`, opacity: 0.5 + (i % 5) * 0.1, width: 4 + (i % 4) * 2, height: 4 + (i % 4) * 2 }} />
-    ))}
-  </div>
-);
 // Cortina de luces blancas de fondo: se dibuja UNA vez como imagen (3 capas) y solo se anima la opacidad de cada capa.
 const CORTINA = (() => {
   const g = [[], [], []], hilos = []; let k = 0;
@@ -219,6 +210,22 @@ export default function App() {
   const lista = productos
     .filter(p => cat === "Todo" || p.categoria === cat)
     .filter(p => !buscar || (p.nombre + " " + p.descripcion + " " + p.categoria).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(buscar.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")));
+  // Combos como un producto más de la grilla, justo antes del primer producto que lo compone.
+  const normal = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const grilla = (() => {
+    const res = [...lista];
+    for (const c of datos?.combos || []) {
+      const ps = c.ids.map(id => productos.find(p => p.id === id));
+      if (ps.some(p => !p || p.estado === "agotado")) continue;
+      if (cat !== "Todo" && !ps.some(p => p.categoria === cat)) continue;
+      if (buscar && !normal(c.nombre + " combo " + ps.map(p => p.nombre).join(" ")).includes(normal(buscar))) continue;
+      const nombre = c.nombre.replace(/^combo\s+/i, "").replace(/^./, x => x.toUpperCase());
+      const item = { combo: c, ps, id: "combo-" + c.ids.join("-"), nombre, precio: c.precio, separado: ps.reduce((a, p) => a + p.precio, 0) };
+      const i = res.findIndex(x => c.ids.includes(x.id));
+      res.splice(i < 0 ? 0 : i, 0, item);
+    }
+    return res;
+  })();
   const items = Object.entries(carrito).map(([id, n]) => ({ p: productos.find(x => String(x.id) === id), n })).filter(x => x.p);
   // Combos: por cada juego completo en el carrito, esos productos cuestan el precio del combo (con cualquier medio de pago).
   const combos = (datos?.combos || []).map(c => {
@@ -231,7 +238,8 @@ export default function App() {
   }).filter(c => c && c.juegos > 0);
   const total = items.reduce((a, x) => a + x.p.precio * x.n, 0) - combos.reduce((a, c) => a + c.ahorro, 0);
   const totalEfectivo = items.reduce((a, x) => a + (x.p.precio_efectivo ?? x.p.precio) * x.n, 0) - combos.reduce((a, c) => a + c.ahorroEf, 0);
-  const sumarCombo = (c) => setCarrito(o => { const n = { ...o }; for (const id of c.ids) { const k = String(id); n[k] = Math.max(n[k] || 0, 1); } return n; });
+  const juegosCombo = (c) => Math.min(...c.ids.map(id => carrito[String(id)] || 0));
+  const cambiarCombo = (c, d) => setCarrito(o => { const n = { ...o }; for (const id of c.ids) { const k = String(id); const v = Math.min(20, Math.max(0, (n[k] || 0) + d)); if (v) n[k] = v; else delete n[k]; } return n; });
   // % en efectivo del carrito: si todos los productos tienen el mismo, se muestra; si se mezclan (ej. fundas 15% y relojes 10%), solo el total.
   const pctsCarrito = [...new Set(items.map(x => x.p.desc_efectivo ?? (datos?.negocio?.descuento_efectivo || 0)).filter(Boolean))];
   const descEf = pctsCarrito.length ? Math.max(...pctsCarrito) : 0;
@@ -548,21 +556,6 @@ export default function App() {
         </div>
 
         {/* Beneficios */}
-        {(datos?.combos || []).map(c => {
-          const ps = c.ids.map(id => productos.find(p => p.id === id)).filter(Boolean);
-          const separado = ps.reduce((a, p) => a + p.precio, 0);
-          const yaEsta = c.ids.every(id => carrito[String(id)]);
-          return (
-            <div key={c.nombre} style={{ ...card, padding: "14px 16px", marginBottom: "14px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", borderColor: "rgba(52,211,153,0.35)", background: "rgba(16,185,129,0.08)" }}>
-              <div style={{ flex: 1, minWidth: "200px" }}>
-                <div style={{ color: "#34d399", fontSize: "12px", fontWeight: 800, letterSpacing: "0.04em" }}>🔥 COMBO</div>
-                <div style={{ fontWeight: 700, fontSize: "15px", marginTop: "2px" }}>{c.nombre.replace(/^combo\s+/i, "").replace(/^./, x => x.toUpperCase())}</div>
-                <div style={{ marginTop: "4px" }}><span style={{ fontSize: "20px", fontWeight: 800 }}>{fmt(c.precio)}</span>{separado > c.precio && <span style={{ color: "#6b7280", textDecoration: "line-through", marginLeft: "8px", fontSize: "13px" }}>{fmt(separado)}</span>}</div>
-              </div>
-              <button onClick={() => sumarCombo(c)} disabled={yaEsta} style={{ all: "unset", cursor: yaEsta ? "default" : "pointer", background: yaEsta ? "rgba(255,255,255,0.08)" : "#10b981", color: "#fff", fontWeight: 700, fontSize: "14px", padding: "10px 16px", borderRadius: "12px" }}>{yaEsta ? "✓ En el carrito" : "Agregar combo"}</button>
-            </div>
-          );
-        })}
         {FIESTAS && (() => {
           const regalos = productos.filter(x => x.estado !== "agotado" && x.precio > 0 && x.precio < 20000)
             .sort((a, b) => (ES_REGALO(b) - ES_REGALO(a)) || (b.precio - a.precio)).slice(0, 10);
@@ -626,14 +619,33 @@ export default function App() {
         </div>
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", margin: "4px 2px 10px", color: "#6b7280", fontSize: "12px" }}>
-          <span>{lista.length} producto{lista.length === 1 ? "" : "s"}</span>
+          <span>{grilla.length} producto{grilla.length === 1 ? "" : "s"}</span>
           <span>● Precios actualizados {hace(datos.actualizado)}</span>
         </div>
 
         {/* Productos */}
-        {lista.length === 0 ? <p style={{ color: "#6b7280", textAlign: "center", padding: "30px 0" }}>No encontramos productos con esa búsqueda.</p> : (
+        {grilla.length === 0 ? <p style={{ color: "#6b7280", textAlign: "center", padding: "30px 0" }}>No encontramos productos con esa búsqueda.</p> : (
           <div className="tr-grilla">
-            {lista.map(x => {
+            {grilla.map(x => {
+              if (x.combo) {
+                const n = juegosCombo(x.combo);
+                return (
+                  <div key={x.id} className="tr-lift" style={{ ...card, padding: "8px", display: "flex", flexDirection: "column", gap: "8px", borderColor: "rgba(52,211,153,0.45)" }}>
+                    <div style={{ position: "relative", aspectRatio: "1", borderRadius: "14px", overflow: "hidden", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "2px", background: "#0b1220" }}>
+                      {x.ps.map(p => <img key={p.id} src={p.imagen_chica || p.imagen} alt={p.nombre} loading="lazy" decoding="async" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />)}
+                      <span style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%,-50%)", width: 30, height: 30, borderRadius: "50%", background: "#10b981", color: "#fff", fontWeight: 800, fontSize: 20, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 14px rgba(0,0,0,.45)" }}>+</span>
+                      <div style={{ position: "absolute", top: 8, left: 8 }}><Etiqueta color="#059669">🔥 COMBO</Etiqueta></div>
+                    </div>
+                    <div style={{ fontSize: "13px", fontWeight: 700, lineHeight: 1.3, minHeight: "34px", padding: "0 4px" }}>{x.nombre}</div>
+                    <div style={{ padding: "0 4px", marginTop: "auto" }}>
+                      <div style={{ fontSize: "20px", fontWeight: 800 }}>{fmt(x.precio)}</div>
+                      {x.separado > x.precio && <div style={{ fontSize: "12px", color: "#6b7280" }}><span style={{ textDecoration: "line-through" }}>{fmt(x.separado)}</span> <span style={{ color: "#34d399", fontWeight: 700 }}>Ahorrás {fmt(x.separado - x.precio)}</span></div>}
+                    </div>
+                    {n ? <div style={{ display: "flex", justifyContent: "center" }}><Cantidad n={n} onMas={() => cambiarCombo(x.combo, 1)} onMenos={() => cambiarCombo(x.combo, -1)} /></div>
+                      : <Btn onClick={() => cambiarCombo(x.combo, 1)} style={{ padding: "9px", fontSize: "13px", background: "#10b981" }}>Agregar combo</Btn>}
+                  </div>
+                );
+              }
               const n = carrito[String(x.id)] || 0;
               return (
                 <div key={x.id} className="tr-lift" style={{ ...card, padding: "8px", display: "flex", flexDirection: "column", gap: "8px", opacity: x.estado === "agotado" ? 0.75 : 1 }}>
@@ -716,16 +728,13 @@ const Hoja = ({ children, onClose, titulo }) => (
 const Decoracion = () => {
   const [ver, setVer] = useState(false);
   useEffect(() => { const t = setTimeout(() => setVer(true), 1500); return () => clearTimeout(t); }, []);
-  return ver ? <><Cortina /><Nieve /></> : null;
+  return ver ? <Cortina /> : null;
 };
 const Shell = ({ children }) => (
   <div style={{ minHeight: "100vh", background: "#05070d", fontFamily: "'Space Grotesk', 'Inter', system-ui, sans-serif", color: "#fff", display: "flex", flexDirection: "column", position: "relative", isolation: "isolate" }}>
     <Fondo />
     {FIESTAS && <Decoracion />}
     <style>{`
-.tr-nieve{position:fixed;inset:0;pointer-events:none;z-index:45;overflow:hidden;contain:strict}
-.tr-nieve span{position:absolute;top:-12px;border-radius:50%;background:radial-gradient(circle,#fff 0 35%,rgba(255,255,255,.35) 60%,rgba(255,255,255,0) 72%);will-change:transform;animation-name:tr-cae;animation-timing-function:linear;animation-iteration-count:infinite}
-@keyframes tr-cae{0%{transform:translate3d(0,-12px,0)}50%{transform:translate3d(14px,50vh,0)}100%{transform:translate3d(-8px,105vh,0)}}
 .tr-luz{box-shadow:0 0 10px currentColor;animation:tr-brilla 1.4s ease-in-out infinite alternate}
 @keyframes tr-brilla{from{opacity:.45;filter:brightness(.8)}to{opacity:1;filter:brightness(1.25)}}
 .tr-cortina{position:fixed;inset:0;pointer-events:none;z-index:0;contain:strict}.tr-cortina>div{position:absolute;inset:0;background-size:100% 100%;background-repeat:no-repeat}\n.tr-titila{will-change:opacity;animation:tr-titila 2.2s ease-in-out infinite alternate}.tr-t1{animation-delay:-.75s}.tr-t2{animation-delay:-1.5s}\n@keyframes tr-titila{from{opacity:.55}to{opacity:1}}\n@media (prefers-reduced-motion:reduce){.tr-nieve{display:none}.tr-titila{animation:none}}
